@@ -49,7 +49,7 @@ function ActiveTaskCard({ task, onRefresh }) {
 
       <div className="task-active-card__meta">
         {task.required_amount != null && (
-          <div><label>Required Amount</label><span>${Number(task.required_amount).toLocaleString()}</span></div>
+          <div><label>Required Amount</label><span>{task.required_amount != null && Number.isFinite(Number(task.required_amount)) ? `$${Number(task.required_amount).toLocaleString()}` : '—'}</span></div>
         )}
         {isPendingWindow && task.seconds_until_start != null && (
           <div>

@@ -43,7 +43,9 @@ export function NewsletterSignup() {
         <div style={{ position: 'absolute', left: '-9999px' }} aria-hidden="true"><input tabIndex={-1} autoComplete="off" value={website} onChange={e => setWebsite(e.target.value)} /></div>
         <button className="btn btn-primary">Subscribe</button>
       </div>
-      {msg && <p className="ml-muted">{msg}</p>}
+      {/* D-15: consent is explicit and visible BEFORE submitting. Nothing is subscribed until the person confirms from the e-mail (double opt-in). */}
+      <p className="ml-muted" style={{ fontSize: '.8rem' }}>By subscribing you agree to receive the SSI newsletter by email. We will send a confirmation link first; you are subscribed only after you click it, and you can unsubscribe at any time from any newsletter.</p>
+      {msg && <p className="ml-muted" role="status">{msg}</p>}
     </form>
   );
 }

@@ -54,6 +54,7 @@ const InvestorTasks         = lazyPage(() => import('./pages/investor/InvestorTa
 const InvestorEmails        = lazyPage(() => import('./pages/investor/InvestorEmails'));
 const InvestorMarket        = lazyPage(() => import('./pages/investor/InvestorMarket'));
 const InvestorFixtures      = lazyPage(() => import('./pages/investor/InvestorFixtures'));
+const InvestorWallet        = lazyPage(() => import('./pages/investor/InvestorWallet'));
 const InvestorNewsHub       = lazyPage(() => import('./pages/investor/InvestorNewsHub'));
 const UpdatesRedirect       = lazyPage(() => import('./pages/investor/InvestorNewsHub').then((m) => ({ default: m.UpdatesRedirect })));
 
@@ -79,6 +80,8 @@ const AdminEmailCenter      = lazyPage(() => import('./pages/admin/AdminEmailCen
 const AdminMailing          = lazyPage(() => import('./pages/admin/AdminMailing'));
 const AdminNewsMedia        = lazyPage(() => import('./pages/admin/AdminNewsMedia'));
 const AdminFixtures         = lazyPage(() => import('./pages/admin/AdminFixtures'));
+const AdminPolicyCentre     = lazyPage(() => import('./pages/admin/AdminPolicyCentre'));
+const AdminSupportRequests  = lazyPage(() => import('./pages/admin/AdminSupportRequests'));
 
 // Financial pages
 const FinancialReferrals      = lazyPage(() => import('./pages/financial/FinancialReferrals'));
@@ -96,6 +99,8 @@ const FinancialMessages       = lazyPage(() => import('./pages/financial/Financi
 const FinancialAuditLog       = lazyPage(() => import('./pages/financial/FinancialAuditLog'));
 const FinancialCurrency       = lazyPage(() => import('./pages/financial/FinancialCurrency'));
 const FinancialRankApprovals  = lazyPage(() => import('./pages/financial/FinancialRankApprovals'));
+const FinancialBalanceIntegrity = lazyPage(() => import('./pages/financial/FinancialBalanceIntegrity'));
+const FinancialInvestmentReconciliation = lazyPage(() => import('./pages/financial/FinancialInvestmentReconciliation'));
 
 // Shared / delegated-staff pages
 const ApprovalsInbox   = lazyPage(() => import('./pages/shared/ApprovalsInbox'));
@@ -294,6 +299,7 @@ export default function App() {
         <Route path="investments/plans" element={<Lazy><InvestorPlans /></Lazy>} />
         <Route path="sectors"           element={<Lazy><InvestorSectors /></Lazy>} />
         <Route path="tasks"             element={<Lazy><InvestorTasks /></Lazy>} />
+        <Route path="wallet"            element={<Lazy><InvestorWallet /></Lazy>} />
         <Route path="market"            element={<Lazy><InvestorMarket /></Lazy>} />
         <Route path="predictions"       element={<Lazy><InvestorFixtures /></Lazy>} />
         <Route path="deposits"          element={<Lazy><InvestorDeposits /></Lazy>} />
@@ -324,6 +330,8 @@ export default function App() {
         <Route path="users/:id"     element={<Lazy><AdminUserDetail /></Lazy>} />
         <Route path="investments"   element={<Lazy><AdminInvestments /></Lazy>} />
         <Route path="tasks"         element={<Lazy><AdminTasks /></Lazy>} />
+        <Route path="policy-centre" element={<Lazy><AdminPolicyCentre /></Lazy>} />
+        <Route path="support-requests" element={<Lazy><AdminSupportRequests /></Lazy>} />
         <Route path="predictions"   element={<Lazy><AdminFixtures /></Lazy>} />
         <Route path="deposits"      element={<Lazy><AdminDeposits /></Lazy>} />
         <Route path="withdrawals"   element={<Lazy><AdminWithdrawals /></Lazy>} />
@@ -368,6 +376,8 @@ export default function App() {
         <Route path="rank-approvals" element={<Lazy><FinancialRankApprovals /></Lazy>} />
         <Route path="referrals" element={<Lazy><FinancialReferrals /></Lazy>} />
         <Route path="withdrawal-fees" element={<Lazy><FinancialWithdrawalFees /></Lazy>} />
+        <Route path="balance-integrity" element={<Lazy><FinancialBalanceIntegrity /></Lazy>} />
+        <Route path="investment-reconciliation" element={<Lazy><FinancialInvestmentReconciliation /></Lazy>} />
         <Route path="approvals"      element={<Lazy><ApprovalsInbox /></Lazy>} />
         <Route path="notifications" element={<Lazy><FinancialNotifications /></Lazy>} />
         <Route path="profile"      element={<Lazy><FinancialProfile /></Lazy>} />

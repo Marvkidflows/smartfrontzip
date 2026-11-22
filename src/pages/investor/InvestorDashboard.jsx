@@ -98,38 +98,36 @@ function CountdownCard({ investment }) {
   );
 }
 
-const SAMPLE_CHART = [
-  { month:'Jan', profit:320 }, { month:'Feb', profit:480 }, { month:'Mar', profit:390 },
-  { month:'Apr', profit:620 }, { month:'May', profit:540 }, { month:'Jun', profit:780 },
-  { month:'Jul', profit:720 }, { month:'Aug', profit:910 }, { month:'Sep', profit:850 },
-  { month:'Oct', profit:1050}, { month:'Nov', profit:980 }, { month:'Dec', profit:1200},
-];
-
 const PIE_COLORS = ['#1A3A8F', '#C9A84C', '#10B981', '#3B82F6'];
 
 export default function InvestorDashboard() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const { user } = useAuthStore();
 
-  useEffect(() => {
+  const load = () => {
+    setLoading(true); setFailed(false);
     investorService.getDashboard()
       .then(res => setData(res.data))
-      .catch(() => setData(null))
+      .catch(() => { setData(null); setFailed(true); })
       .finally(() => setLoading(false));
-  }, []);
+  };
+  useEffect(() => { load(); }, []);
 
   const stats = data?.stats || {};
   const investments = data?.active_investments || [];
   const recentDeposits = data?.recent_deposits || [];
   const announcements = data?.announcements || [];
 
+  // Real figures only. Zero or missing values are left out of the chart; nothing is invented.
   const pieData = [
-    { name: 'Balance',    value: parseFloat(stats.balance || 5000)     },
-    { name: 'Profit',     value: parseFloat(stats.total_profit || 1200) },
-    { name: 'Invested',   value: parseFloat(stats.total_invested || 8000)},
-    { name: 'Withdrawal', value: parseFloat(stats.total_withdrawn || 500) },
-  ];
+    { name: 'Balance',    value: parseFloat(stats.balance || 0)         },
+    { name: 'Profit',     value: parseFloat(stats.total_profit || 0)    },
+    { name: 'Invested',   value: parseFloat(stats.total_invested || 0)  },
+    { name: 'Withdrawal', value: parseFloat(stats.total_withdrawn || 0) },
+  ].filter(d => d.value > 0);
+  const chartData = Array.isArray(data?.chart_data) ? data.chart_data : [];
 
   return (
     <div className="inv-dashboard">
@@ -188,15 +186,20 @@ export default function InvestorDashboard() {
 )}
       
 
+      {failed && (
+        <div className="ssi-notice ssi-notice--error" role="alert" style={{ marginBottom: '1rem' }}>
+          <strong>Your dashboard figures could not be loaded.</strong> Nothing below is an estimate. <button className="btn btn-sm btn-outline" onClick={load}>Retry</button>
+        </div>
+      )}
       {/* STATS GRID */}
       <div className="inv-stats-grid">
         {loading ? (
           Array(6).fill(0).map((_, i) => <SkeletonCard key={i} />)
         ) : (
           <>
-            <StatCard icon={FiDollarSign}    label="Current Balance"       value={`$${parseFloat(stats.balance || 0).toLocaleString()}`}          color="#1A3A8F" trend={2.4} />
+            <StatCard icon={FiDollarSign}    label="Current Balance"       value={`$${parseFloat(stats.balance || 0).toLocaleString()}`}          color="#1A3A8F" />
             <StatCard icon={FiTrendingUp}    label="Total Invested"        value={`$${parseFloat(stats.total_invested || 0).toLocaleString()}`}    color="#C9A84C" />
-            <StatCard icon={FiActivity}      label="Total Profit"          value={`$${parseFloat(stats.total_profit || 0).toLocaleString()}`}      color="#10B981" trend={5.1} />
+            <StatCard icon={FiActivity}      label="Total Profit"          value={`$${parseFloat(stats.total_profit || 0).toLocaleString()}`}      color="#10B981" />
             <StatCard icon={FiArrowUpCircle} label="Available Withdrawal"  value={`$${parseFloat(stats.withdrawable || 0).toLocaleString()}`}      color="#3B82F6" />
             <StatCard icon={FiClock}         label="Active Plans"          value={stats.active_plans || 0}                                          color="#8B5CF6" sub="Investment plans" />
             <StatCard icon={FiDollarSign}    label="Total Withdrawn"       value={`$${parseFloat(stats.total_withdrawn || 0).toLocaleString()}`}   color="#F59E0B" />
@@ -208,11 +211,10 @@ export default function InvestorDashboard() {
       <div className="inv-charts-row">
         <div className="card inv-chart-card">
           <div className="card-header-row">
-            <h3>Portfolio Growth</h3>
-            <span className="badge badge-success">+14.2% YTD</span>
+            <h3>Approved deposits by month ({new Date().getFullYear()})</h3>
           </div>
-          <ResponsiveContainer width="100%" height={240}>
-            <AreaChart data={data?.chart_data || SAMPLE_CHART}>
+          {chartData.length === 0 ? <p className="ssi-muted" style={{ padding: '2rem 0', textAlign: 'center' }}>No approved deposits this year yet.</p> : <ResponsiveContainer width="100%" height={240}>
+            <AreaChart data={chartData}>
               <defs>
                 <linearGradient id="profitGrad" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%"  stopColor="#1A3A8F" stopOpacity={0.3} />
@@ -223,16 +225,16 @@ export default function InvestorDashboard() {
               <YAxis tick={{ fontSize:11, fill:'#94A3B8' }} axisLine={false} tickLine={false} tickFormatter={v => `$${v}`} />
               <Tooltip
                 contentStyle={{ background:'#0F2044', border:'none', borderRadius:'10px', color:'white', fontSize:'0.82rem' }}
-                formatter={v => [`$${v}`, 'Profit']}
+                formatter={v => [`$${v}`, 'Approved deposits']}
               />
               <Area type="monotone" dataKey="profit" stroke="#1A3A8F" strokeWidth={2} fill="url(#profitGrad)" />
             </AreaChart>
-          </ResponsiveContainer>
+          </ResponsiveContainer>}
         </div>
 
         <div className="card inv-pie-card">
           <div className="card-header-row"><h3>Portfolio Distribution</h3></div>
-          <ResponsiveContainer width="100%" height={200}>
+          {pieData.length === 0 ? <p className="ssi-muted" style={{ padding: '2rem 0', textAlign: 'center' }}>No balances to show yet.</p> : <ResponsiveContainer width="100%" height={200}>
             <PieChart>
               <Pie data={pieData} cx="50%" cy="50%" innerRadius={60} outerRadius={90} dataKey="value" paddingAngle={3}>
                 {pieData.map((_, i) => (
@@ -241,7 +243,7 @@ export default function InvestorDashboard() {
               </Pie>
               <Tooltip formatter={v => [`$${v.toLocaleString()}`, '']} contentStyle={{ borderRadius:'10px', fontSize:'0.82rem' }} />
             </PieChart>
-          </ResponsiveContainer>
+          </ResponsiveContainer>}
           <div className="pie-legend">
             {pieData.map((d, i) => (
               <div key={d.name} className="pie-legend-item">

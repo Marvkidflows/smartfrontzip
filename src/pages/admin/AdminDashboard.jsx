@@ -28,17 +28,6 @@ function StatCard({ icon: Icon, label, value, sub, color, trend, gradient }) {
   );
 }
 
-const SAMPLE_MONTHLY = [
-  { month:'Jan', revenue:12000, deposits:18000, withdrawals:5000 },
-  { month:'Feb', revenue:15000, deposits:22000, withdrawals:7000 },
-  { month:'Mar', revenue:11000, deposits:16000, withdrawals:6000 },
-  { month:'Apr', revenue:19000, deposits:28000, withdrawals:9000 },
-  { month:'May', revenue:17000, deposits:24000, withdrawals:8000 },
-  { month:'Jun', revenue:23000, deposits:32000, withdrawals:11000 },
-  { month:'Jul', revenue:21000, deposits:30000, withdrawals:10000 },
-  { month:'Aug', revenue:28000, deposits:38000, withdrawals:14000 },
-];
-
 export default function AdminDashboard() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -53,7 +42,7 @@ export default function AdminDashboard() {
   const stats = data?.stats || {};
   const pendingWithdrawals = data?.pending_withdrawals || [];
   const recentInvestors = data?.recent_investors || data?.recent_users || [];
-  const chartData = data?.chart_data || SAMPLE_MONTHLY;
+  const chartData = data?.chart_data || [];
 
   const STAT_CARDS = [
     { icon: FiUsers,         label: 'Total Investors',      value: stats.total_investors     || 0,     color: '#1A3A8F', gradient:'linear-gradient(135deg,#1A3A8F,#2552C4)', trend: 4.2 },

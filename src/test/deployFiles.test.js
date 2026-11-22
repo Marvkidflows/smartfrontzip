@@ -30,3 +30,29 @@ describe('Hostinger deployment files', () => {
     lines.forEach((l) => expect(l).toMatch(/^\s{2,}/));
   });
 });
+
+// D-23: Cloudflare Pages needs its own two files; without _redirects a deep link returns a 404 there.
+describe('Cloudflare Pages deployment files', () => {
+  const redirects = () => readFileSync('public/_redirects', 'utf8');
+  const headers = () => readFileSync('public/_headers', 'utf8');
+
+  it('ships _redirects and _headers in public/ so every build contains them', () => {
+    expect(existsSync('public/_redirects')).toBe(true);
+    expect(existsSync('public/_headers')).toBe(true);
+  });
+  it('rewrites every path to index.html with status 200 (a rewrite, not a redirect)', () => {
+    expect(redirects()).toMatch(/^\/\*\s+\/index\.html\s+200\s*$/m);
+  });
+  it('keeps index.html revalidated and lets hashed assets be cached long-term', () => {
+    expect(headers()).toMatch(/\/index\.html\s*\n\s+Cache-Control: no-cache, must-revalidate/);
+    expect(headers()).toMatch(/\/assets\/\*\s*\n\s+Cache-Control: public, max-age=31536000, immutable/);
+  });
+  it('does not set a Content-Security-Policy that has not been tested against the site', () => {
+    // Ignore comment lines: the file's own explanatory comment mentions the header by name.
+    expect(headers().split('\n').filter((l) => !l.trim().startsWith('#')).join('\n')).not.toMatch(/Content-Security-Policy/i);
+  });
+  it('keeps the Vercel rewrite and the Hostinger .htaccess in place', () => {
+    expect(JSON.parse(readFileSync('vercel.json', 'utf8')).rewrites[0].destination).toBe('/index.html');
+    expect(existsSync('public/.htaccess')).toBe(true);
+  });
+});

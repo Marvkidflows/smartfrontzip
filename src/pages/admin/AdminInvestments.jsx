@@ -1,4 +1,5 @@
 // LOCATION: src/pages/admin/AdminInvestments.jsx
+import ConfirmDialog from '../../components/shared/ConfirmDialog';
 import { useState, useEffect } from 'react';
 import { FiClock, FiSearch, FiSettings, FiCheck, FiX } from 'react-icons/fi';
 import { NameWithRank } from '../../components/RankBadge';
@@ -189,8 +190,9 @@ export default function AdminInvestments() {
     return matchesSearch && matchesStatus;
   });
 
+  const [completing, setCompleting] = useState(null);
   const handleComplete = async (id) => {
-    if (!window.confirm('Mark this investment as completed and credit profit to the investor?')) return;
+    setCompleting(null);
     try {
       await adminService.completeInvestment(id);
       toast.success('Investment completed. Profit credited.');
@@ -270,7 +272,7 @@ export default function AdminInvestments() {
                           <FiSettings size={14} /> Countdown
                         </button>
                         {inv.status === 'active' && inv.countdown_status !== 'paid' && (
-                          <button className="btn btn-success btn-sm" onClick={() => handleComplete(inv.id)}>
+                          <button className="btn btn-success btn-sm" onClick={() => setCompleting(inv.id)}>
                             <FiCheck size={14} /> Complete
                           </button>
                         )}
@@ -291,6 +293,7 @@ export default function AdminInvestments() {
           onUpdated={fetchAll}
         />
       )}
+      <ConfirmDialog open={completing !== null} title="Complete this investment?" message="Profit is credited to the investor's balance now and recorded in the audit trail. A completed investment cannot be completed again." confirmLabel="Complete and credit profit" onConfirm={() => handleComplete(completing)} onCancel={() => setCompleting(null)} />
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { FiMail, FiLock, FiEye, FiEyeOff, FiShield, FiAlertCircle } from 'react-icons/fi';
 import useAuthStore from '../../store/authStore';
+import { authService } from '../../services/api';
 import toast from 'react-hot-toast';
 import { consumeAuthNotice } from '../../utils/sessionNotice';
 import './AuthPages.css';
@@ -13,6 +14,18 @@ export default function LoginPage() {
   const [showPw, setShowPw] = useState(false);
   const { login, loading, error, clearError } = useAuthStore();
   const navigate = useNavigate();
+  // Deactivated accounts can write to support from here (stored for the Admin → Support Requests inbox).
+  const [supportText, setSupportText] = useState('');
+  const [supportBusy, setSupportBusy] = useState(false);
+  const [supportSent, setSupportSent] = useState(false);
+  const sendSupport = async (e) => {
+    e.preventDefault();
+    if (supportBusy || supportText.trim().length < 5) return;
+    setSupportBusy(true);
+    try { await authService.contactSupport({ email: form.email, body: supportText.trim() }); setSupportSent(true); }
+    catch (err) { toast.error(err?.response?.data?.message || 'Could not send your message. Please try again later.'); }
+    finally { setSupportBusy(false); }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -81,6 +94,15 @@ export default function LoginPage() {
               <FiAlertCircle size={16} style={{ flexShrink:0, marginTop:2 }} />
               <span>{error}</span>
             </div>
+          )}
+          {error && /deactivated/i.test(error) && (
+            supportSent
+              ? <div className="auth-error" role="status">Thank you. Your message has been passed to our support team.</div>
+              : <form onSubmit={sendSupport} style={{ margin: '0.75rem 0' }}>
+                  <label className="form-label" htmlFor="support-body">Message to support (about {form.email || 'your account'})</label>
+                  <textarea id="support-body" className="form-control" rows={3} maxLength={5000} value={supportText} onChange={e => setSupportText(e.target.value)} />
+                  <button type="submit" className="btn btn-sm btn-outline" disabled={supportBusy || supportText.trim().length < 5} style={{ marginTop: '0.5rem' }}>{supportBusy ? 'Sending…' : 'Send to support'}</button>
+                </form>
           )}
 
           <form onSubmit={handleSubmit} className="auth-form">

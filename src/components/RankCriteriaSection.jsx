@@ -5,7 +5,7 @@ import { rankService } from '../services/rankService';
 import './RankCriteriaSection.css';
 import './RankBenefitsSection.css';
 
-const usd = (n) => `$${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+const usd = (n) => (n == null || n === '' || !Number.isFinite(Number(n)) ? '—' : `$${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })}`);
 
 function Requirements({ rank }) {
   if (rank.status === 'active') {

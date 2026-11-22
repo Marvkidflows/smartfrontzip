@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { isAccountRestricted, stashAuthNotice } from '../utils/sessionNotice';
+import { isAccountRestricted, stashAuthNotice, isSessionExpired, clearClientSession, SESSION_EXPIRED_MESSAGE } from '../utils/sessionNotice';
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
@@ -24,9 +24,14 @@ api.interceptors.response.use(
   res => res,
   err => {
     if (err.response?.status === 401) {
-      localStorage.removeItem('auth_token');
+      // D-02: expired or revoked token. Clear the token AND the persisted user so a reload cannot show a protected page, and say why.
+      const expired = isSessionExpired(err);
+      if (expired) clearClientSession(); else localStorage.removeItem('auth_token');
       const onAuth = ['/login', '/register'].some(p => window.location.pathname.startsWith(p));
-      if (!onAuth) window.location.href = '/login';
+      if (!onAuth) {
+        if (expired) stashAuthNotice(SESSION_EXPIRED_MESSAGE);
+        window.location.href = '/login';
+      }
     } else if (isAccountRestricted(err)) {
       // R9: staff account no longer active — the server has already revoked the token. End the session here too and explain why.
       const onAuth = ['/login', '/register'].some(p => window.location.pathname.startsWith(p));
@@ -46,6 +51,7 @@ export default api;
 export const authService = {
   login:          (data) => api.post('/login', data),
   logout:         ()     => api.post('/logout'),
+  contactSupport: (data) => api.post('/public/contact-support', data),   // deactivated accounts only; stored for the Admin → Support Requests inbox
   getUser:        ()     => api.get('/user'),
 
   // Registration stages
@@ -131,6 +137,8 @@ export const investorService = {
 
   // Referrals
   getReferrals: () => api.get('/investor-investment/investor/referrals'),
+  getWallet:       () => api.get('/investor-investment/investor/wallet'),                    // read-only, backend figures
+  getTransactions: (params) => api.get('/investor-investment/investor/transactions', { params }),
 
   // Tasks
   getTasks:         ()          => api.get('/investor-investment/tasks'),
@@ -142,6 +150,12 @@ export const investorService = {
 
 // ─── ADMIN SERVICE ────────────────────────────────────────────────────────────
 export const adminService = {
+  previewInvestmentPlan: (data) => api.post('/admin/investment-plan-preview', data),   // READ-ONLY
+  supportRequests: (params) => api.get('/admin/support-requests', { params }),
+  supportRequest: (id) => api.get(`/admin/support-requests/${id}`),
+  updateSupportRequest: (id, data) => api.patch(`/admin/support-requests/${id}`, data),
+  policyCentre: () => api.get('/admin/policy-centre'),   // read-only catalogue
+  staffList:    () => api.get('/admin/staff'),            // read-only staff & role visibility
   // Dashboard & Analytics
   getDashboard: () => api.get('/admin/dashboard'),
   getAnalytics: () => api.get('/admin/analytics'),
@@ -382,10 +396,19 @@ export const financialService = {
   referralShow:      (id)       => api.get(`/financial/referrals/${id}`),
   referralAction:    (id, action, data = {}) => api.post(`/financial/referrals/${id}/${action}`, data),   // evaluate | approve | reject | credit | reverse | flag | unflag
   referralExport:    (params)   => api.get('/financial/referrals-export', { params, responseType: 'blob' }),
+  transactionsExport: (params)  => api.get('/financial/transactions-export', { params, responseType: 'blob' }),   // read-only, audited CSV
   referralPolicy:    ()         => api.get('/financial/referral-policy'),
   saveReferralPolicy:(data)     => api.post('/financial/referral-policy', data),
+  approveReferralPolicy:(id, data) => api.post(`/financial/referral-policy/${id}/approve`, data),   // D-04: a DIFFERENT administrator approves a draft
+  rejectReferralPolicy: (id, data) => api.post(`/financial/referral-policy/${id}/reject`, data),
   feePolicy:         ()         => api.get('/financial/withdrawal-fees/policy'),
+  previewFeePolicy:  (data)     => api.post('/financial/withdrawal-fees/policy/preview', data),   // READ-ONLY
+  previewReferralPolicy: (data) => api.post('/financial/referral-policy/preview', data),          // READ-ONLY
   saveFeePolicy:     (data)     => api.post('/financial/withdrawal-fees/policy', data),
+  balanceIntegrity: () => api.get('/financial/balance-integrity'),
+  investmentReconciliation: (params) => api.get('/financial/investment-reconciliation', { params }),   // read-only   // read-only exception monitor
+  approveFeePolicy:  (id, data) => api.post(`/financial/withdrawal-fees/policy/${id}/approve`, data),   // D-04
+  rejectFeePolicy:   (id, data) => api.post(`/financial/withdrawal-fees/policy/${id}/reject`, data),
   feeSummary:        ()         => api.get('/financial/withdrawal-fees/summary'),
   feeWithdrawals:    (params)   => api.get('/financial/withdrawal-fees/withdrawals', { params }),
   feeEvents:         (id)       => api.get(`/financial/withdrawal-fees/withdrawals/${id}/events`),
@@ -399,6 +422,7 @@ export const financialService = {
   rejectDeposit:  (id, data) => api.post(`/financial/deposits/${id}/reject`, data),
   holdDeposit:    (id, data) => api.post(`/financial/deposits/${id}/hold`, data),
   recordDepositPayment: (id, data) => api.post(`/financial/deposits/${id}/payment-details`, data),
+  previewDepositPayment: (id, data) => api.post(`/financial/deposits/${id}/payment-preview`, data),   // READ-ONLY FX dry run
   addDepositNote: (id, data) => api.post(`/financial/deposits/${id}/notes`, data),
 
   getWithdrawals:    ()         => api.get('/financial/withdrawals'),

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { rankService } from '../services/rankService';
 
-const usd = (n) => `$${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+const usd = (n) => (n == null || n === '' || !Number.isFinite(Number(n)) ? '—' : `$${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })}`);
 
 // Shown inside the "Invest now" form, BEFORE the investor presses Confirm.
 // Source of truth is the server (GET /investor-investment/rank/plan-terms/{plan}): the contractual return comes from the plan, and a rank

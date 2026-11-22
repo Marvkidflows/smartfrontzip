@@ -13,3 +13,19 @@ export function stashAuthNotice(message, storage = (typeof sessionStorage !== 'u
 export function consumeAuthNotice(storage = (typeof sessionStorage !== 'undefined' ? sessionStorage : null)) {
   try { const m = storage?.getItem(KEY) || null; if (m) storage.removeItem(KEY); return m; } catch { return null; }
 }
+
+// D-02: tokens now expire, and the server revokes them on password reset/change. A 401 on an authenticated page therefore means "your session ended",
+// and the person should be told, not silently dropped on the login page.
+export const SESSION_EXPIRED_MESSAGE = 'Your session has ended. Please sign in again.';
+
+/** True for a 401 on a request that is not itself a sign-in / registration call (a wrong password is also a 401 and is not an expired session). */
+export function isSessionExpired(err) {
+  if (err?.response?.status !== 401) return false;
+  const url = String(err?.config?.url || '');
+  return !/^\/?(login|register|forgot-password|reset-password)/.test(url);
+}
+
+/** Forgets every client-side trace of the session: the bearer token and the persisted user. */
+export function clearClientSession(storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
+  try { storage?.removeItem('auth_token'); storage?.removeItem('ssi-auth'); } catch { /* storage unavailable */ }
+}

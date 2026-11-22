@@ -22,14 +22,17 @@ const U = {
 // (the first dynamic import pays the transform cost) and give async queries a realistic timeout.
 configure({ asyncUtilTimeout: 10000 });
 beforeAll(async () => {
-  await Promise.all([
-    import('./layouts/RegistrationLayout'), import('./layouts/AdminLayout'), import('./layouts/FinancialLayout'), import('./layouts/InvestorLayout'),
-    import('./pages/registration/RegistrationDashboard'), import('./pages/registration/RegistrationApplications'),
-    import('./pages/registration/RegistrationActivity'), import('./pages/registration/RegistrationNotifications'), import('./pages/registration/RegistrationProfile'),
-    import('./pages/admin/AdminDashboard'), import('./pages/financial/FinancialDashboard'), import('./pages/investor/InvestorDashboard'),
-    import('./pages/public/LoginPage'),
-  ]);
-}, 120000);
+  // One at a time, NOT Promise.all: loading 13 large module trees at once makes vitest's worker->Vite requests pile up and hit its fixed
+  // 60-second RPC timeout ("Timeout calling fetch") on slower machines. Sequentially, each request is answered well inside that limit.
+  const warm = [
+    () => import('./layouts/RegistrationLayout'), () => import('./layouts/AdminLayout'), () => import('./layouts/FinancialLayout'), () => import('./layouts/InvestorLayout'),
+    () => import('./pages/registration/RegistrationDashboard'), () => import('./pages/registration/RegistrationApplications'),
+    () => import('./pages/registration/RegistrationActivity'), () => import('./pages/registration/RegistrationNotifications'), () => import('./pages/registration/RegistrationProfile'),
+    () => import('./pages/admin/AdminDashboard'), () => import('./pages/financial/FinancialDashboard'), () => import('./pages/investor/InvestorDashboard'),
+    () => import('./pages/public/LoginPage'),
+  ];
+  for (const load of warm) await load();
+}, 600000);
 
 const REAL = { logout: useAuthStore.getState().logout, initializeAuth: useAuthStore.getState().initializeAuth };
 let net;

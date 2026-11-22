@@ -4,7 +4,7 @@ import RankBadge from './RankBadge';
 import { rankService, apiError } from '../services/rankService';
 import './RankBenefitsSection.css';
 
-const usd = (n) => `$${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+const usd = (n) => (n == null || n === '' || !Number.isFinite(Number(n)) ? '—' : `$${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })}`);
 const STATUS_CLASS = { active: 'ok', subject_to_eligibility: 'elig', pending_approval: 'pend', suspended: 'off' };
 const LOAN_STATUS = { submitted: 'Submitted', under_review: 'Under review', approved: 'Approved', rejected: 'Not approved', withdrawn: 'Withdrawn' };
 

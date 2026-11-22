@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { rankService } from '../services/rankService';
 import './RankBenefitsSection.css';
 
-const usd = (n) => `$${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+const usd = (n) => (n == null || n === '' || !Number.isFinite(Number(n)) ? '—' : `$${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })}`);
 
 // Shown BEFORE the investor commits to a plan: contractual terms, any approved rank incentive (separately), and the risk notice.
 export default function PlanTermsNotice({ planId }) {

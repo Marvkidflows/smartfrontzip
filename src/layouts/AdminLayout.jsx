@@ -4,7 +4,8 @@ import useAuthStore from '../store/authStore';
 import {
   FiGrid, FiUsers, FiTrendingUp, FiDollarSign, FiArrowUpCircle,
   FiMessageSquare, FiBell, FiBarChart2, FiList, FiLayers, FiSliders, FiShieldOff, FiLogOut,
-  FiMenu, FiX, FiChevronRight, FiShield, FiCheckSquare, FiAward, FiMail, FiTarget, FiLifeBuoy, FiUsers as FiTeam
+  FiMenu, FiX, FiChevronRight, FiShield, FiCheckSquare, FiAward, FiMail, FiTarget, FiLifeBuoy, FiUsers as FiTeam,
+  FiRepeat, FiGift, FiPercent, FiGlobe, FiClipboard
 } from 'react-icons/fi';
 import './AdminLayout.css';
 
@@ -19,8 +20,18 @@ const NAV_ITEMS = [
   { to: '/admin/withdrawals',   icon: FiArrowUpCircle, label: 'Withdrawals'    },
   { to: '/admin/plans',         icon: FiList,          label: 'Plans'          },
   { to: '/admin/sectors',       icon: FiLayers,        label: 'Sectors'        },
+  { to: '/admin/policy-centre', icon: FiClipboard, label: 'Policy Centre & Staff' },
+  { to: '/admin/support-requests', icon: FiMail, label: 'Support Requests' },
   { to: '/admin/global',        icon: FiSliders,       label: 'Global Mgmt'    },
   { to: '/admin/approvals',     icon: FiCheckSquare,   label: 'Approvals'      },
+  // Module-accessibility fix: these pages already exist under /financial/* (FinancialRoute admits admin) but had no admin menu entry.
+  // { to: '/financial/transactions',    icon: FiRepeat,  label: 'Transactions & Ledger' },
+  // { to: '/financial/referrals',       icon: FiGift,    label: 'Referral Rewards'      },
+  // { to: '/financial/withdrawal-fees', icon: FiPercent, label: 'Withdrawal Fees'       },
+  // { to: '/financial/currency',        icon: FiGlobe,   label: 'Currency Policy'       },
+  // { to: '/financial/investment-reconciliation', icon: FiClipboard, label: 'Investment Reconciliation' },
+  // { to: '/financial/balance-integrity', icon: FiClipboard, label: 'Balance Integrity' },
+  // { to: '/financial/audit-log',       icon: FiClipboard, label: 'Audit Log'           },
   { to: '/admin/kyc',           icon: FiShieldOff,     label: 'KYC'            },
   { to: '/admin/messages',      icon: FiMessageSquare, label: 'Messages'       },
   { to: '/admin/email-center',  icon: FiMail,          label: 'Email Center'   },
@@ -32,6 +43,7 @@ const NAV_ITEMS = [
   { to: '/admin/analytics',     icon: FiBarChart2,     label: 'Analytics'      },
   { to: '/admin/dev-requests',  icon: FiLifeBuoy,      label: 'Contact Dev Team' },
   { to: '/admin/staff-messages', icon: FiTeam,         label: 'Financial Channel' },
+  { to: '/admin/marvflow-messages', icon: FiMail,      label: 'MarvFlow Messages' },
 ];
 
 export default function AdminLayout() {

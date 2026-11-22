@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Outlet, Link, NavLink, useNavigate } from 'react-router-dom';
 import useAuthStore from '../store/authStore';
 import { FiMenu, FiX, FiChevronDown } from 'react-icons/fi';
+import { NewsletterSignup } from '../pages/public/MailingForms';   // D-15: the consent + double opt-in sign-up was built but never mounted
 import './PublicLayout.css';
 
 export default function PublicLayout() {
@@ -94,6 +95,10 @@ export default function PublicLayout() {
               <Link to="/privacy-policy">Privacy Policy</Link>
             </div>
           </div>
+        </div>
+        <div className="container" style={{ paddingBottom: '1.25rem' }}>
+          <h4 style={{ margin: '0 0 .5rem' }}>Newsletter</h4>
+          <NewsletterSignup />
         </div>
         <div className="pub-footer__bottom container">
           <p>© {new Date().getFullYear()} Smart System Investment. All rights reserved.</p>

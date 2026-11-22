@@ -37,7 +37,7 @@ export default function FinancialAuditLog() {
 
       <div className="adm-card">
         <div className="adm-search" style={{ maxWidth: 420 }}>
-          <FiSearch /><input placeholder="Search by reference, actor, or reason…" value={search}
+          <FiSearch /><input aria-label="Search" placeholder="Search by reference, actor, or reason…" value={search}
             onChange={e => { setPage(1); setSearch(e.target.value); }} />
         </div>
       </div>

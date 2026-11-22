@@ -40,7 +40,7 @@ export default function FinancialInvestors() {
           <h3 className="adm-card__title" style={{ margin:0 }}>All Investors ({users.length})</h3>
           <div className="adm-search">
             <FiSearch size={15} />
-            <input placeholder="Search by name or email…" value={search} onChange={e => setSearch(e.target.value)} />
+            <input aria-label="Search" placeholder="Search by name or email…" value={search} onChange={e => setSearch(e.target.value)} />
           </div>
         </div>
 

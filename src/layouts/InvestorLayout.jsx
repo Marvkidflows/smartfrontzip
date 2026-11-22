@@ -17,6 +17,7 @@ const NAV_ITEMS = [
   { to: '/investor/tasks',         icon: FiCheckSquare,   label: 'Tasks'         },
   { to: '/investor/market',        icon: FiPieChart,      label: 'Live Market'   },
   { to: '/investor/predictions',   icon: FiTarget,        label: 'Gaming & Prediction' },
+  { to: '/investor/wallet',       icon: FiDollarSign,    label: 'Wallet & Transactions' },
   { to: '/investor/deposits',      icon: FiDollarSign,    label: 'Deposits'      },
   { to: '/investor/withdrawals',   icon: FiArrowUpCircle, label: 'Withdrawals'   },
   { to: '/investor/messages',      icon: FiMessageSquare, label: 'Messages'      },

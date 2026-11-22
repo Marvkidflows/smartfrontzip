@@ -16,6 +16,7 @@ import RecordPaymentModal from '../../components/RecordPaymentModal';
 import '../admin/AdminPages.css';
 import { NameWithRank } from '../../components/RankBadge';
 import './FinancialPages.css';
+const usdSafe = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? '—' : `$${Number(v).toLocaleString()}`);
 
 const TYPE_LABEL = { deposit: 'Deposit', withdrawal: 'Withdrawal', investment: 'Investment', adjustment: 'Wallet Adjustment' };
 const STATUS_COLOR = { pending: 'warning', approved: 'success', rejected: 'danger', completed: 'success', cancelled: 'danger' };
@@ -92,7 +93,7 @@ function DetailModal({ type, id, onClose, onChanged }) {
           <>
             <dl className="fin-kv" style={{ marginTop: '1rem' }}>
               <div><dt>Investor</dt><dd><NameWithRank name={data.investor.name} rank={data.investor.rank} size="md" /><br /><span style={{ fontWeight: 400, fontSize: '0.78rem', color: 'var(--gray-400)' }}>{data.investor.email}</span></dd></div>
-              <div><dt>Amount</dt><dd>${Number(t.amount).toLocaleString()}</dd></div>
+              <div><dt>Amount</dt><dd>{usdSafe(t.amount)}</dd></div>
               <div><dt>Status</dt><dd><span className={`badge badge-${STATUS_COLOR[t.status] || 'info'}`}>{t.status}{t.on_hold ? ' (hold)' : ''}</span></dd></div>
               <div><dt>Recorded</dt><dd>{new Date(t.created_at).toLocaleString()}</dd></div>
               {t.method && <div><dt>Method</dt><dd style={{ textTransform: 'capitalize' }}>{t.method}</dd></div>}
@@ -103,7 +104,7 @@ function DetailModal({ type, id, onClose, onChanged }) {
               {t.admin_notes && <div><dt>Notes</dt><dd>{t.admin_notes}</dd></div>}
               {t.payment && (
                 <div><dt>Actually paid</dt><dd>
-                  {t.payment.paid_amount !== null ? `${Number(t.payment.paid_amount).toLocaleString()} ${t.payment.paid_currency || ''}` : '—'}
+                  {t.payment.paid_amount != null && Number.isFinite(Number(t.payment.paid_amount)) ? `${Number(t.payment.paid_amount).toLocaleString()} ${t.payment.paid_currency || ''}` : '—'}
                   {t.payment.paid_currency && t.payment.paid_currency !== 'USD' && t.payment.fx_rate ? ` @ ${t.payment.fx_rate} (${t.payment.rate_source || 'no source'}, ${t.payment.rate_date || 'no date'})` : ''}
                   <br /><span style={{ fontWeight: 400, fontSize: '0.78rem', color: 'var(--gray-400)' }}>
                     {t.payment.verified ? '✓ verified by SSI personnel' : 'declared by the investor — not verified'}
@@ -115,8 +116,8 @@ function DetailModal({ type, id, onClose, onChanged }) {
             {type === 'investment' && (
               <dl className="fin-kv" style={{ marginTop: '0.75rem' }}>
                 <div><dt>ROI</dt><dd>{t.profit_percentage}%</dd></div>
-                <div><dt>Expected Profit</dt><dd>${Number(t.expected_profit).toLocaleString()}</dd></div>
-                <div><dt>Total Return</dt><dd>${Number(t.total_return).toLocaleString()}</dd></div>
+                <div><dt>Expected Profit</dt><dd>{usdSafe(t.expected_profit)}</dd></div>
+                <div><dt>Total Return</dt><dd>{usdSafe(t.total_return)}</dd></div>
                 <div><dt>Term</dt><dd>{t.start_date} → {t.end_date}</dd></div>
               </dl>
             )}
@@ -156,7 +157,7 @@ function DetailModal({ type, id, onClose, onChanged }) {
 
         {showPayment && t && (
           <RecordPaymentModal deposit={{ id, requested: t.amount, payment: t.payment }}
-            submit={(d) => financialService.recordDepositPayment(id, d)} onClose={() => setShowPayment(false)}
+            submit={(d) => financialService.recordDepositPayment(id, d)} preview={(d) => financialService.previewDepositPayment(id, d)} onClose={() => setShowPayment(false)}
             onSaved={() => { setShowPayment(false); load(); onChanged?.(); }} />
         )}
         {pendingAction && (
@@ -207,6 +208,12 @@ export default function FinancialTransactions() {
     <div className="adm-page">
       <div className="adm-page-header">
         <div><h1>Transactions</h1><p>Deposits, withdrawals, investment records and wallet adjustments — one unified view</p></div>
+        <button className="btn btn-outline" onClick={async () => {
+          try {
+            const p = {}; if (filters.type) p.type = filters.type; if (filters.date_from) p.date_from = filters.date_from; if (filters.date_to) p.date_to = filters.date_to;
+            const r = await financialService.transactionsExport(p); if (r.headers?.['x-export-truncated']) toast('Export limit reached: only the most recent rows per record type were included. Narrow the dates and export again.', { icon: '⚠️' }); const a = document.createElement('a'); a.href = URL.createObjectURL(r.data); a.download = 'transactions.csv'; a.click(); URL.revokeObjectURL(a.href);
+          } catch (e) { toast.error('Export failed'); }
+        }}>Export CSV</button>
       </div>
 
       <div className="fin-summary-grid">
@@ -264,7 +271,7 @@ export default function FinancialTransactions() {
                       <td><code style={{ fontSize: '0.75rem' }}>{r.reference}</code></td>
                       <td><strong><NameWithRank name={r.investor.name} rank={r.investor.rank} /></strong><div style={{ fontSize: '0.75rem', color: 'var(--gray-400)' }}>{r.investor.email}</div></td>
                       <td><span className={`fin-type-pill fin-type-pill--${r.type}`}>{TYPE_LABEL[r.type]}</span></td>
-                      <td><strong>${Number(r.amount).toLocaleString()}</strong></td>
+                      <td><strong>{usdSafe(r.amount)}</strong></td>
                       <td style={{ textTransform: 'capitalize' }}>{r.method || '—'}</td>
                       <td><span className={`badge badge-${STATUS_COLOR[r.status] || 'info'}`}>{r.status}{r.on_hold ? ' · hold' : ''}</span></td>
                       <td style={{ fontSize: '0.82rem' }}>{new Date(r.created_at).toLocaleDateString()}</td>

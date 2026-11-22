@@ -1,3 +1,5 @@
+import ConfirmDialog from '../../components/shared/ConfirmDialog';
+import PolicyPreviewPanel from '../../components/shared/PolicyPreviewPanel';
 import { useState, useEffect, useCallback } from 'react';
 import toast from 'react-hot-toast';
 import { financialService } from '../../services/api';
@@ -14,26 +16,38 @@ export default function FinancialReferrals() {
   const { user } = useAuthStore();
   const isAdmin = user?.role === 'admin';
   const [summary, setSummary] = useState(null);
+  const [preview, setPreview] = useState(null);
+  const runPreview = async () => { try { setPreview((await financialService.previewReferralPolicy({ reward_amount: pf?.reward_amount })).data); } catch (e) { toast.error(e?.response?.data?.message || 'Could not build the preview'); } };
   const [rows, setRows] = useState([]); const [meta, setMeta] = useState({ page: 1, last_page: 1, total: 0 });
   const [filters, setFilters] = useState({ status: '', eligibility: '', suspicious: '', q: '' }); const [page, setPage] = useState(1);
-  const [detail, setDetail] = useState(null); const [busy, setBusy] = useState(false);
+  const [detail, setDetail] = useState(null); const [busy, setBusy] = useState(false); const [listLoading, setListLoading] = useState(true);
   const [policy, setPolicy] = useState(null); const [pf, setPf] = useState(null);
 
   const load = useCallback(() => {
     financialService.referralSummary().then(r => setSummary(r.data.summary)).catch(() => toast.error('Could not load the summary'));
-    financialService.referralList({ ...filters, page, per_page: 20 }).then(r => { setRows(r.data.rewards); setMeta(r.data.meta); }).catch(() => toast.error('Could not load referrals'));
+    financialService.referralList({ ...filters, page, per_page: 20 }).then(r => { setRows(r.data.rewards); setMeta(r.data.meta); }).catch(() => toast.error('Could not load referrals')).finally(() => setListLoading(false));
   }, [filters, page]);
   useEffect(() => { load(); }, [load]);
-  useEffect(() => { financialService.referralPolicy().then(r => { setPolicy(r.data); const p = r.data.policy; setPf({ reward_amount: p?.reward_amount || '5.00', criteria: { ...(p?.criteria || {}) }, policy_approved: false, approval_reference: '', reason: '' }); }).catch(() => {}); }, []);
+  useEffect(() => { financialService.referralPolicy().then(r => { setPolicy(r.data); const p = r.data.policy; setPf({ reward_amount: p?.reward_amount || '5.00', criteria: { ...(p?.criteria || {}) }, reason: '' }); }).catch(() => {}); }, []);
 
   const open = (id) => financialService.referralShow(id).then(r => setDetail(r.data)).catch(() => toast.error('Could not load the record'));
-  const act = async (id, action, needReason) => {
-    let data = {};
-    if (needReason) { const reason = window.prompt('Reason (required, recorded in the audit log):'); if (!reason) return; data = action === 'approve' ? { note: reason } : { reason }; }
-    else if (!window.confirm(`Confirm: ${action} this reward?`)) return;
+  const [dlg, setDlg] = useState(null);   // { title, message, fields, confirmLabel, tone, run(values) }
+  const act = (id, action, needReason) => {
+    setDlg({
+      title: `${action.charAt(0).toUpperCase() + action.slice(1)} this reward?`,
+      message: needReason ? 'A reason is required and is recorded in the audit log.' : 'This is recorded in the audit log.',
+      fields: needReason ? [{ name: 'reason', label: 'Reason', type: 'textarea', required: true }] : [],
+      confirmLabel: action.charAt(0).toUpperCase() + action.slice(1), tone: ['reject', 'reverse'].includes(action) ? 'danger' : 'primary',
+      run: async (v) => {
+        const data = needReason ? (action === 'approve' ? { note: v.reason } : { reason: v.reason }) : {};
+        const r = await financialService.referralAction(id, action, data); toast.success(r.data.message || 'Done'); load(); if (detail) open(id);
+      },
+    });
+  };
+  const runDlg = async (v) => {
+    if (!dlg || busy) return;
     setBusy(true);
-    try { const r = await financialService.referralAction(id, action, data); toast.success(r.data.message || 'Done'); load(); if (detail) open(id); }
-    catch (e) { toast.error(err(e, 'Action failed')); } finally { setBusy(false); }
+    try { await dlg.run(v); setDlg(null); } catch (e) { toast.error(err(e, 'Action failed')); } finally { setBusy(false); }
   };
   const exportCsv = async () => {
     try { const r = await financialService.referralExport(filters); const a = document.createElement('a'); a.href = URL.createObjectURL(r.data); a.download = 'referral-rewards.csv'; a.click(); URL.revokeObjectURL(a.href); }
@@ -41,10 +55,23 @@ export default function FinancialReferrals() {
   };
   const savePolicy = async (e) => {
     e.preventDefault(); setBusy(true);
-    try { await financialService.saveReferralPolicy({ ...pf, policy_approved: isAdmin && pf.policy_approved }); toast.success('Policy version saved'); const r = await financialService.referralPolicy(); setPolicy(r.data); load(); }
+    try { await financialService.saveReferralPolicy(pf); toast.success('Saved as a DRAFT. A different Administrator must approve it before rewards can activate'); const r = await financialService.referralPolicy(); setPolicy(r.data); load(); }
     catch (x) { toast.error(err(x, 'Could not save')); } finally { setBusy(false); }
   };
 
+  const decide = (d, action) => setDlg({
+    title: `${action === 'approve' ? 'Approve' : 'Reject'} draft #${d.id}?`, message: action === 'approve' ? 'Approval activates a new version. A different Administrator from the author is required, with a Management approval reference.' : 'The rejection is recorded.',
+    fields: [{ name: 'reason', label: 'Reason', type: 'textarea', required: true }, ...(action === 'approve' ? [{ name: 'ref', label: 'Management approval reference', type: 'text', required: true }] : [])],
+    confirmLabel: action === 'approve' ? 'Approve' : 'Reject', tone: action === 'approve' ? 'primary' : 'danger',
+    run: async (v) => {
+      const body = action === 'approve' ? { reason: v.reason, approval_reference: v.ref } : { reason: v.reason };
+      await (action === 'approve' ? financialService.approveReferralPolicy(d.id, body) : financialService.rejectReferralPolicy(d.id, body));
+      toast.success(action === 'approve' ? 'Draft approved as a new version' : 'Rejection recorded'); setPolicy((await financialService.referralPolicy()).data); load();
+    },
+  });
+  const hist = policy?.history || [];
+  const approvedDraftIds = new Set(hist.map(h => (h.reason || '').match(/\[approval of draft #(\d+)\]/)?.[1]).filter(Boolean).map(Number));
+  const drafts = hist.filter(h => !h.policy_approved && !approvedDraftIds.has(h.id));
   const S = summary;
   const cards = S ? [['Total referrals', S.total_referrals], ['Link visits', S.link_visits], ['Registrations started', S.registrations_started], ['Registrations completed', S.registrations_completed], ['Activated', S.activated], ['Eligible', S.eligible],
     ['Pending rewards', S.pending], ['Approved rewards', S.approved], ['Credited rewards', S.credited], ['Rejected', S.rejected], ['Reversed', S.reversed], ['Suspicious', S.suspicious],
@@ -79,7 +106,7 @@ export default function FinancialReferrals() {
               {r.status === 'approved' && <button className="btn btn-sm btn-gold" disabled={busy} onClick={() => act(r.id, 'credit', false)}>Credit</button>}
               {['pending', 'approved'].includes(r.status) && <button className="btn btn-sm btn-ghost" disabled={busy} onClick={() => act(r.id, 'reject', true)}>Reject</button>}
             </td></tr>))}
-          {!rows.length && <tr><td colSpan={9} style={{ textAlign: 'center', padding: '1.5rem' }}>No referrals match.</td></tr>}</tbody>
+          {!rows.length && <tr><td colSpan={9} style={{ textAlign: 'center', padding: '1.5rem' }}>{listLoading ? 'Loading…' : 'No referrals match.'}</td></tr>}</tbody>
       </table></div>
       <div className="fin-pager"><button className="btn btn-sm btn-ghost" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>Previous</button> Page {meta.page} of {meta.last_page} ({meta.total}) <button className="btn btn-sm btn-ghost" disabled={page >= meta.last_page} onClick={() => setPage(p => p + 1)}>Next</button></div>
 
@@ -107,15 +134,19 @@ export default function FinancialReferrals() {
           {CRITERIA.map(([k, l]) => <label key={k} style={{ display: 'block' }}><input type="checkbox" checked={!!pf.criteria[k]} onChange={e => setPf(f => ({ ...f, criteria: { ...f.criteria, [k]: e.target.checked } }))} /> {l}</label>)}
           <div className="form-group"><label className="form-label">Max rewards per referrer (blank = no limit)</label><input className="form-control" type="number" min="1" value={pf.criteria.max_rewards_per_referrer ?? ''} onChange={e => setPf(f => ({ ...f, criteria: { ...f.criteria, max_rewards_per_referrer: e.target.value } }))} /></div>
           <div className="form-group"><label className="form-label">Reason for this change (required)</label><input className="form-control" required minLength={3} value={pf.reason} onChange={e => setPf(f => ({ ...f, reason: e.target.value }))} /></div>
-          {isAdmin ? (<>
-            <label style={{ display: 'block' }}><input type="checkbox" checked={pf.policy_approved} onChange={e => setPf(f => ({ ...f, policy_approved: e.target.checked }))} /> Mark as Management-approved (activates rewards)</label>
-            {pf.policy_approved && <div className="form-group"><label className="form-label">Management approval reference</label><input className="form-control" required value={pf.approval_reference} onChange={e => setPf(f => ({ ...f, approval_reference: e.target.value }))} /></div>}
-          </>) : <p style={{ fontSize: '0.8rem' }}>Only an Administrator can mark the policy as Management-approved.</p>}
-          <button className="btn btn-primary" disabled={busy}>Save new policy version</button>
+          <p style={{ fontSize: '0.8rem' }}>Saving always creates a DRAFT. Approval is a separate step by a different Administrator (separation of duties); the server enforces this.</p>
+          <button type="button" className="btn btn-outline" disabled={busy} onClick={runPreview}>Preview impact (saves nothing)</button>{' '}
+          <button className="btn btn-primary" disabled={busy}>Save as draft</button>
+          <PolicyPreviewPanel result={preview} onClose={() => setPreview(null)} />
+          <h4 style={{ marginTop: '1rem' }}>Drafts awaiting approval</h4>
+          {!drafts.length && <p style={{ fontSize: '0.8rem' }}>No drafts awaiting approval.</p>}
+          <ul style={{ fontSize: '0.8rem' }}>{drafts.map(d => <li key={d.id}>#{d.id} — {d.reward_amount} USD, drafted by {d.changed_by}: {d.reason}{' '}
+            {isAdmin ? <><button type="button" className="btn btn-sm btn-outline" disabled={busy} onClick={() => decide(d, 'approve')}>Approve</button><button type="button" className="btn btn-sm btn-ghost" disabled={busy} onClick={() => decide(d, 'reject')}>Reject</button></> : <em>(Administrator approval required)</em>}</li>)}</ul>
           <h4 style={{ marginTop: '1rem' }}>Policy history</h4>
           <ul style={{ fontSize: '0.8rem' }}>{(policy?.history || []).map(h => <li key={h.id}>#{h.id} {h.created_at?.slice(0, 16).replace('T', ' ')} — {h.previous_reward_amount ? `${h.previous_reward_amount} → ` : ''}{h.reward_amount} USD, {h.policy_approved ? 'approved' : 'unapproved'} by {h.changed_by}: {h.reason}</li>)}</ul>
         </form>
       )}
+      <ConfirmDialog open={!!dlg} busy={busy} title={dlg?.title} message={dlg?.message} fields={dlg?.fields || []} confirmLabel={dlg?.confirmLabel} tone={dlg?.tone} onConfirm={runDlg} onCancel={() => !busy && setDlg(null)} />
     </div>
   );
 }

@@ -152,26 +152,10 @@ export function FaqPage() {
 }
 
 // ── CONTACT PAGE ──────────────────────────────────────────────────────────────
-import { FiMail, FiPhone, FiMapPin, FiSend } from 'react-icons/fi';
-import api from '../../services/api';
-import toast from 'react-hot-toast';
+import { FiMail, FiPhone, FiMapPin } from 'react-icons/fi';
+import { PublicContactForm } from './MailingForms';   // D-14/D-15: the form that talks to the real endpoint /api/public/mailing/contact
 
 export function ContactPage() {
-  const [form, setForm] = useState({ name:'', email:'', subject:'', message:'' });
-  const [sending, setSending] = useState(false);
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setSending(true);
-    try {
-      await api.post('/contact', form);
-      toast.success('Message sent! We\'ll respond within 24 hours.');
-      setForm({ name:'', email:'', subject:'', message:'' });
-    } catch {
-      toast.error('Failed to send message. Please try again.');
-    } finally { setSending(false); }
-  };
-
   return (
     <div className="pub-page">
       <section className="pub-hero pub-hero--sm">
@@ -189,37 +173,18 @@ export function ContactPage() {
             {/* FORM */}
             <div className="card">
               <h3 style={{ fontSize:'1.1rem', fontWeight:700, color:'var(--navy)', marginBottom:'1.5rem' }}>Send Us a Message</h3>
-              <form onSubmit={handleSubmit}>
-                <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:'1rem' }}>
-                  <div className="form-group">
-                    <label className="form-label">Full Name</label>
-                    <input className="form-control" required value={form.name} onChange={e=>setForm(f=>({...f,name:e.target.value}))} placeholder="John Doe" />
-                  </div>
-                  <div className="form-group">
-                    <label className="form-label">Email Address</label>
-                    <input type="email" className="form-control" required value={form.email} onChange={e=>setForm(f=>({...f,email:e.target.value}))} placeholder="john@email.com" />
-                  </div>
-                </div>
-                <div className="form-group">
-                  <label className="form-label">Subject</label>
-                  <input className="form-control" required value={form.subject} onChange={e=>setForm(f=>({...f,subject:e.target.value}))} placeholder="How can we help?" />
-                </div>
-                <div className="form-group">
-                  <label className="form-label">Message</label>
-                  <textarea className="form-control" rows={6} required value={form.message} onChange={e=>setForm(f=>({...f,message:e.target.value}))} placeholder="Tell us more about your inquiry…" style={{ resize:'vertical' }} />
-                </div>
-                <button type="submit" className="btn btn-primary btn-lg" disabled={sending}>
-                  {sending ? <span className="spinner" /> : <><FiSend /> Send Message</>}
-                </button>
-              </form>
+              {/* D-14: this page used to POST to /api/contact, a route that does not exist, so every message was lost. */}
+              <PublicContactForm />
             </div>
 
             {/* INFO */}
             <div style={{ display:'flex', flexDirection:'column', gap:'1.25rem' }}>
               {[
                 { icon:FiMail,   title:'Email Us',      info:'support@smartsysteminvestmentglobal.com', sub:'Response within 2-4 hours' },
-                { icon:FiPhone,  title:'Call Us',       info:'+1 (800) 123-4567', sub:'Mon–Fri, 9AM–6PM EST' }, // PLACEHOLDER — needs real number
-                { icon:FiMapPin, title:'Visit Us',      info:'123 Finance Street, New York, NY 10001', sub:'By appointment only' }, // PLACEHOLDER — needs real address
+                // D-26: the phone number and street address used to be invented placeholders shown to the public as real. They now appear ONLY when the
+                // organisation supplies real values through VITE_CONTACT_PHONE / VITE_CONTACT_ADDRESS (decision pending); otherwise the cards are not shown.
+                ...(import.meta.env.VITE_CONTACT_PHONE   ? [{ icon:FiPhone,  title:'Call Us',  info:import.meta.env.VITE_CONTACT_PHONE,   sub:import.meta.env.VITE_CONTACT_PHONE_HOURS || '' }] : []),
+                ...(import.meta.env.VITE_CONTACT_ADDRESS ? [{ icon:FiMapPin, title:'Visit Us', info:import.meta.env.VITE_CONTACT_ADDRESS, sub:import.meta.env.VITE_CONTACT_ADDRESS_NOTE || '' }] : []),
               ].map(c => (
                 <div key={c.title} className="card contact-info-card">
                   <div className="contact-info-icon"><c.icon size={20} /></div>

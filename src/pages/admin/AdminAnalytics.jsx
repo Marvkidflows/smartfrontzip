@@ -7,28 +7,6 @@ import { adminService } from '../../services/api';
 import toast from 'react-hot-toast';
 import './AdminPages.css';
 
-const SAMPLE = {
-  monthly: [
-    { month:'Jan', revenue:12000, deposits:18000, withdrawals:5000, investors:45 },
-    { month:'Feb', revenue:15000, deposits:22000, withdrawals:7000, investors:62 },
-    { month:'Mar', revenue:11000, deposits:16000, withdrawals:6000, investors:38 },
-    { month:'Apr', revenue:19000, deposits:28000, withdrawals:9000, investors:74 },
-    { month:'May', revenue:17000, deposits:24000, withdrawals:8000, investors:58 },
-    { month:'Jun', revenue:23000, deposits:32000, withdrawals:11000, investors:92 },
-    { month:'Jul', revenue:21000, deposits:30000, withdrawals:10000, investors:81 },
-    { month:'Aug', revenue:28000, deposits:38000, withdrawals:14000, investors:110 },
-    { month:'Sep', revenue:25000, deposits:34000, withdrawals:12000, investors:97 },
-    { month:'Oct', revenue:32000, deposits:44000, withdrawals:16000, investors:135 },
-    { month:'Nov', revenue:29000, deposits:41000, withdrawals:15000, investors:122 },
-    { month:'Dec', revenue:38000, deposits:52000, withdrawals:19000, investors:158 },
-  ],
-  planDist: [
-    { name:'Starter',      value:42, color:'#1A3A8F' },
-    { name:'Professional', value:35, color:'#C9A84C' },
-    { name:'Elite',        value:23, color:'#10B981' },
-  ],
-};
-
 const TOOLTIP_STYLE = {
   background: '#0F2044', border: 'none', borderRadius: '10px',
   color: 'white', fontSize: '0.8rem',
@@ -49,17 +27,18 @@ function ChartCard({ title, badge, children }) {
 export default function AdminAnalytics() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [period, setPeriod] = useState('monthly');
 
   useEffect(() => {
     adminService.getAnalytics()
       .then(res => setData(res.data))
-      .catch(() => setData(null))
+      .catch(() => { setData(null); setFailed(true); })
       .finally(() => setLoading(false));
   }, []);
 
-  const chartData  = data?.monthly_data || SAMPLE.monthly;
-  const planDist   = data?.plan_distribution || SAMPLE.planDist;
+  const chartData  = data?.monthly_data || [];
+  const planDist   = data?.plan_distribution || [];
   const summary    = data?.summary || {};
 
   return (
@@ -79,6 +58,7 @@ export default function AdminAnalytics() {
           ))}
         </div>
       </div>
+      {failed && <div className="ssi-notice ssi-notice--error" role="alert" style={{ marginBottom: '1rem' }}><strong>Analytics could not be loaded.</strong> No figures are shown rather than estimates; reload to retry.</div>}
 
       {/* KPI STRIP */}
       <div style={{ display:'grid', gridTemplateColumns:'repeat(4,1fr)', gap:'1rem' }}>

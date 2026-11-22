@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { rankService } from '../services/rankService';
 import './RankBenefitsSection.css';
 
-const usd = (n) => `$${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+const usd = (n) => (n == null || n === '' || !Number.isFinite(Number(n)) ? '—' : `$${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })}`);
 
 // Applicable investment-plan terms and any rank incentive, on the rank page (framework §8). Contractual terms are read from the plan;
 // rank incentives appear only when SSI has approved and activated them (none by default).

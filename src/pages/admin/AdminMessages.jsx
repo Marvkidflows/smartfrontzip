@@ -7,6 +7,7 @@ import { adminService } from '../../services/api';
 import toast from 'react-hot-toast';
 import RichComposer from '../../components/RichComposer';
 import RichText from '../../components/RichText';
+import { maskEmail } from '../../utils/maskEmail';
 
 export default function AdminMessages() {
   const [investors, setInvestors]     = useState([]);
@@ -88,8 +89,7 @@ export default function AdminMessages() {
   // ── Filter investors by search ────────────────────────────────────────────
   const filtered = investors.filter(i =>
     !search ||
-    i.investor.name?.toLowerCase().includes(search.toLowerCase()) ||
-    i.investor.email?.toLowerCase().includes(search.toLowerCase())
+    i.investor.name?.toLowerCase().includes(search.toLowerCase())
   );
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -186,7 +186,7 @@ export default function AdminMessages() {
                 </div>
                 <div>
                   <div className="adm-msg-convo-name"><NameWithRank name={selected.investor.name} rank={selected.investor.rank} size="md" /></div>
-                  <div className="adm-msg-convo-email">{selected.investor.email}</div>
+                  <div className="adm-msg-convo-email">{maskEmail(selected.investor.email)}</div>
                 </div>
                 <span
                   className={`badge ${selected.investor.status === 'active' ? 'badge-success' : 'badge-warning'}`}

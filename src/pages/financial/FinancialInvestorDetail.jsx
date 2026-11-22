@@ -307,7 +307,7 @@ export default function FinancialInvestorDetail() {
         </div>
       </div>
 
-      <div style={{ display:'grid', gridTemplateColumns:'300px 1fr', gap:'1.5rem', alignItems:'start' }}>
+      <div className="ssi-split">
         <div className="adm-card" style={{ textAlign:'center' }}>
           <div className="profile-big-avatar" style={{ margin:'0 auto 1rem' }}>
             {(user.name||'?').charAt(0).toUpperCase()}
@@ -322,7 +322,7 @@ export default function FinancialInvestorDetail() {
         <div style={{ display:'flex', flexDirection:'column', gap:'1.25rem' }}>
           <div className="adm-card">
             <h3 className="adm-card__title">Account Information</h3>
-            <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:'1rem' }}>
+            <div className="ssi-two-col">
               {[
                 ['Full Name', user.name], ['Email', user.email], ['Phone', user.phone||'—'],
                 ['Country', user.country||'—'], ['Balance', `$${parseFloat(user.balance||0).toLocaleString()}`],

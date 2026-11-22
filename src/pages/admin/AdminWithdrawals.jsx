@@ -1,4 +1,5 @@
 // LOCATION: src/pages/admin/AdminWithdrawals.jsx
+import ConfirmDialog from '../../components/shared/ConfirmDialog';
 import { useState, useEffect } from 'react';
 import { NameWithRank } from '../../components/RankBadge';
 import { adminService } from '../../services/api';
@@ -149,6 +150,8 @@ export default function AdminWithdrawals({ service = adminService }) {
   const [noteModal, setNoteModal] = useState(null);
   const [detailModal, setDetailModal] = useState(null);
   const [filter, setFilter] = useState('all');
+  const [pending, setPending] = useState(null);   // {action, id} awaiting confirmation
+  const [working, setWorking] = useState(false);
 
   useEffect(() => {
     service.getWithdrawals()
@@ -160,7 +163,7 @@ export default function AdminWithdrawals({ service = adminService }) {
   const update = (id, changes) =>
     setWithdrawals(w => w.map(x => x.id === id ? { ...x, ...changes } : x));
 
-  const approve = async (id) => {
+  const doApprove = async (id) => {
     try {
       await service.approveWithdrawal(id);
       update(id, { status: 'approved' });
@@ -168,20 +171,36 @@ export default function AdminWithdrawals({ service = adminService }) {
     } catch (err) { toast.error(err.response?.data?.message || 'Failed'); }
   };
 
-  const reject = async (id) => {
+  const doReject = async (id) => {
     try {
       await service.rejectWithdrawal(id);
       update(id, { status: 'rejected' });
       toast.success('Withdrawal rejected.');
-    } catch { toast.error('Failed'); }
+    } catch (err) { toast.error(err.response?.data?.message || 'Failed'); }
   };
 
-  const hold = async (id) => {
+  const doHold = async (id) => {
     try {
       await service.holdWithdrawal(id);
       update(id, { status: 'hold' });
       toast.success('Withdrawal placed on hold.');
-    } catch { toast.error('Failed'); }
+    } catch (err) { toast.error(err.response?.data?.message || 'Failed'); }
+  };
+
+  const MESSAGES = {
+    approve: ['Approve this %s?', 'This changes the investor\'s balance and is recorded in the audit trail. It cannot be undone from this screen.', 'Approve', 'primary'],
+    reject:  ['Reject this %s?', 'The investor will be notified that the request was rejected.', 'Reject', 'danger'],
+    hold:    ['Place this %s on hold?', 'No balance change is made while it is on hold.', 'Place on hold', 'primary'],
+  };
+  const ask = (action, id) => setPending({ action, id });
+  const confirmPending = async () => {
+    if (!pending || working) return;
+    setWorking(true);
+    try {
+      if (pending.action === 'approve') await doApprove(pending.id);
+      else if (pending.action === 'reject') await doReject(pending.id);
+      else await doHold(pending.id);
+    } finally { setWorking(false); setPending(null); }
   };
 
   const filtered = filter === 'all' ? withdrawals : withdrawals.filter(w => w.status === filter);
@@ -231,7 +250,7 @@ export default function AdminWithdrawals({ service = adminService }) {
         ) : filtered.length === 0 ? (
           <div className="adm-empty"><p>No {filter === 'all' ? '' : filter} withdrawals found.</p></div>
         ) : (
-          <div className="table-wrap">
+          <div className="table-wrap ssi-sticky-actions">
             <table>
               <thead>
                 <tr>
@@ -265,10 +284,10 @@ export default function AdminWithdrawals({ service = adminService }) {
                     <td>
                       {(w.status === 'pending' || w.status === 'hold') && (
                         <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
-                          <button className="btn btn-success btn-sm" onClick={() => approve(w.id)}>Approve</button>
-                          <button className="btn btn-danger btn-sm" onClick={() => reject(w.id)}>Reject</button>
+                          <button className="btn btn-success btn-sm" onClick={() => ask('approve', w.id)}>Approve</button>
+                          <button className="btn btn-danger btn-sm" onClick={() => ask('reject', w.id)}>Reject</button>
                           {w.status === 'pending' && (
-                            <button className="btn btn-ghost btn-sm" onClick={() => hold(w.id)}>Hold</button>
+                            <button className="btn btn-ghost btn-sm" onClick={() => ask('hold', w.id)}>Hold</button>
                           )}
                         </div>
                       )}
@@ -293,6 +312,8 @@ export default function AdminWithdrawals({ service = adminService }) {
       {detailModal && (
         <DetailModal withdrawal={detailModal} service={service} onClose={() => setDetailModal(null)} />
       )}
+      <ConfirmDialog open={!!pending} busy={working} title={pending ? MESSAGES[pending.action][0].replace('%s', 'withdrawal') : ''} message={pending ? MESSAGES[pending.action][1] : ''}
+        confirmLabel={pending ? MESSAGES[pending.action][2] : ''} tone={pending ? MESSAGES[pending.action][3] : 'primary'} onConfirm={confirmPending} onCancel={() => !working && setPending(null)} />
     </div>
   );
 }

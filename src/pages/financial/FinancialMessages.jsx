@@ -20,6 +20,7 @@ import RichText from '../../components/RichText';
 import '../admin/AdminPages.css';
 import { NameWithRank } from '../../components/RankBadge';
 import './FinancialPages.css';
+import { maskEmail } from '../../utils/maskEmail';
 
 const IDENTITY = 'Smart System Investment — Financial Team';
 
@@ -95,7 +96,7 @@ function Inbox({ openInvestorId }) {
           <div className="adm-empty"><p>Select a conversation to view correspondence.</p></div>
         ) : (
           <>
-            <h3 className="adm-card__title"><NameWithRank name={thread.investor.name} rank={thread.investor.rank} size="md" /> <span style={{ fontWeight: 400, color: 'var(--gray-400)', fontSize: '0.8rem' }}>{thread.investor.email}</span></h3>
+            <h3 className="adm-card__title"><NameWithRank name={thread.investor.name} rank={thread.investor.rank} size="md" /> <span style={{ fontWeight: 400, color: 'var(--gray-400)', fontSize: '0.8rem' }}>{maskEmail(thread.investor.email)}</span></h3>
             <div className="fin-thread">
               {thread.thread.map(m => (
                 <div key={m.id} className={`fin-msg fin-msg--${m.from}`}>
@@ -188,7 +189,7 @@ function BroadcastComposer({ onSent }) {
       {scope === 'selected' && (
         <div className="fin-picker" style={{ marginBottom: '1rem' }}>
           {investors.map(i => (
-            <label key={i.id}><input type="checkbox" checked={selectedIds.includes(i.id)} onChange={() => toggle(i.id)} /><NameWithRank name={i.name} rank={i.rank} /> <span style={{ color: 'var(--gray-400)' }}>({i.email})</span></label>
+            <label key={i.id}><input type="checkbox" checked={selectedIds.includes(i.id)} onChange={() => toggle(i.id)} /><NameWithRank name={i.name} rank={i.rank} /> <span style={{ color: 'var(--gray-400)' }}>({maskEmail(i.email)})</span></label>
           ))}
         </div>
       )}

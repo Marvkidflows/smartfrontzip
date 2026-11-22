@@ -34,6 +34,8 @@ const NAV_ITEMS = [
   { to: '/financial/transactions',  icon: FiRepeat,        label: 'Transactions'  },
   { to: '/financial/investments',   icon: FiTrendingUp,    label: 'Investments'   },
   { to: '/financial/messages',      icon: FiMail,          label: 'Mail'          },
+  { to: '/financial/investment-reconciliation', icon: FiClipboard, label: 'Investment Reconciliation' },
+  { to: '/financial/balance-integrity', icon: FiClipboard, label: 'Balance Integrity' },
   { to: '/financial/audit-log',     icon: FiClipboard,     label: 'Audit Log'     },
   { to: '/financial/currency',      icon: FiGlobe,         label: 'Currency (USD)' },
   { to: '/financial/rank-approvals', icon: FiShield,       label: 'Rank approvals' },

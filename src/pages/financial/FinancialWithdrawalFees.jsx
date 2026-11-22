@@ -1,3 +1,5 @@
+import ConfirmDialog from '../../components/shared/ConfirmDialog';
+import PolicyPreviewPanel from '../../components/shared/PolicyPreviewPanel';
 import { useState, useEffect, useCallback } from 'react';
 import toast from 'react-hot-toast';
 import { financialService } from '../../services/api';
@@ -15,31 +17,52 @@ export default function FinancialWithdrawalFees() {
   const [policy, setPolicy] = useState(null); const [sum, setSum] = useState(null);
   const [rows, setRows] = useState([]); const [meta, setMeta] = useState({ page: 1, last_page: 1, total: 0 });
   const [filters, setFilters] = useState({ status: '', fee_status: '', q: '' }); const [page, setPage] = useState(1);
-  const [form, setForm] = useState({ fee_type: 'none', fixed_amount: '', percentage: '', min_fee: '', max_fee: '', is_active: false, policy_approved: false, approval_reference: '', effective_from: '', reason: '' });
-  const [events, setEvents] = useState(null); const [busy, setBusy] = useState(false);
+  const [form, setForm] = useState({ fee_type: 'none', fixed_amount: '', percentage: '', min_fee: '', max_fee: '', is_active: false, effective_from: '', reason: '' });
+  const [events, setEvents] = useState(null); const [busy, setBusy] = useState(false); const [listLoading, setListLoading] = useState(true);
+  const [preview, setPreview] = useState(null);
+  const runPreview = async () => { try { const d = { fee_type: form.fee_type }; ['fixed_amount', 'percentage', 'min_fee', 'max_fee'].forEach(k => { if (form[k] !== '') d[k] = form[k]; }); setPreview((await financialService.previewFeePolicy(d)).data); } catch (e) { toast.error(e?.response?.data?.message || 'Could not build the preview'); } };
 
   const load = useCallback(() => {
     financialService.feePolicy().then(r => setPolicy(r.data)).catch(() => toast.error('Could not load the fee policy'));
-    financialService.feeSummary().then(r => setSum(r.data.summary)).catch(() => {});
-    financialService.feeWithdrawals({ ...filters, page, per_page: 20 }).then(r => { setRows(r.data.withdrawals); setMeta(r.data.meta); }).catch(() => {});
+    financialService.feeSummary().then(r => setSum(r.data.summary)).catch(() => toast.error('Could not load the fee summary'));
+    financialService.feeWithdrawals({ ...filters, page, per_page: 20 }).then(r => { setRows(r.data.withdrawals); setMeta(r.data.meta); }).catch(() => toast.error('Could not load withdrawals')).finally(() => setListLoading(false));
   }, [filters, page]);
   useEffect(() => { load(); }, [load]);
 
   const save = async (e) => {
     e.preventDefault(); setBusy(true);
     try {
-      const body = Object.fromEntries(Object.entries({ ...form, policy_approved: isAdmin && form.policy_approved }).filter(([, v]) => v !== ''));
-      await financialService.saveFeePolicy(body); toast.success('Fee policy version saved'); load();
+      const body = Object.fromEntries(Object.entries(form).filter(([, v]) => v !== ''));
+      await financialService.saveFeePolicy(body); toast.success('Saved as a DRAFT. A different Administrator must approve it before any fee can apply.'); load();
     } catch (x) { toast.error(err(x, 'Could not save')); } finally { setBusy(false); }
   };
-  const adjust = async (w, action) => {
-    const reason = window.prompt(`Reason to ${action} the fee on ${w.transaction_reference} (required):`); if (!reason) return;
-    const refund = action !== 'review' && isAdmin && window.confirm('Also refund the fee to the investor wallet? (OK = refund, Cancel = record only)');
+  const [dlg, setDlg] = useState(null);
+  const runDlg = async (v) => {
+    if (!dlg || busy) return;
     setBusy(true);
-    try { await financialService.feeAdjust(w.id, { action, reason, refund_to_wallet: refund }); toast.success('Recorded'); load(); } catch (x) { toast.error(err(x, 'Action failed')); } finally { setBusy(false); }
+    try { await dlg.run(v); setDlg(null); } catch (x) { toast.error(err(x, 'Action failed')); } finally { setBusy(false); }
   };
+  const adjust = (w, action) => setDlg({
+    title: `${action.charAt(0).toUpperCase() + action.slice(1)} the fee on ${w.transaction_reference}?`, message: 'A reason is required and is recorded in the audit log.',
+    fields: [{ name: 'reason', label: 'Reason', type: 'textarea', required: true }, ...(action !== 'review' && isAdmin ? [{ name: 'refund', label: 'Also refund the fee to the investor wallet (leave unticked to record only)', type: 'checkbox' }] : [])],
+    confirmLabel: 'Record', tone: action === 'reverse' ? 'danger' : 'primary',
+    run: async (v) => { await financialService.feeAdjust(w.id, { action, reason: v.reason, refund_to_wallet: !!v.refund }); toast.success('Recorded'); load(); },
+  });
+  const decide = (d, action) => setDlg({
+    title: `${action === 'approve' ? 'Approve' : 'Reject'} draft #${d.id}?`, message: action === 'approve' ? 'Approval activates a new version. A different Administrator from the author is required, with a Management approval reference.' : 'The rejection is recorded.',
+    fields: [{ name: 'reason', label: 'Reason', type: 'textarea', required: true }, ...(action === 'approve' ? [{ name: 'ref', label: 'Management approval reference', type: 'text', required: true }] : [])],
+    confirmLabel: action === 'approve' ? 'Approve' : 'Reject', tone: action === 'approve' ? 'primary' : 'danger',
+    run: async (v) => {
+      const body = action === 'approve' ? { reason: v.reason, approval_reference: v.ref } : { reason: v.reason };
+      await (action === 'approve' ? financialService.approveFeePolicy(d.id, body) : financialService.rejectFeePolicy(d.id, body));
+      toast.success(action === 'approve' ? 'Draft approved as a new version' : 'Rejection recorded'); load();
+    },
+  });
   const showEvents = (id) => financialService.feeEvents(id).then(r => setEvents({ id, list: r.data.events }));
 
+  const hist = policy?.history || [];
+  const approvedDraftIds = new Set(hist.map(h => (h.reason || '').match(/\[approval of draft #(\d+)\]/)?.[1]).filter(Boolean).map(Number));
+  const drafts = hist.filter(h => !h.policy_approved && !approvedDraftIds.has(h.id));
   const cur = policy?.in_force ?? policy?.current; const A = sum?.amounts;   // banner describes the version actually governing charges (an unapproved newer draft never overrides it)
   return (
     <div className="adm-page">
@@ -62,7 +85,7 @@ export default function FinancialWithdrawalFees() {
           <td style={{ whiteSpace: 'nowrap' }}><button className="btn btn-sm btn-ghost" onClick={() => showEvents(w.id)}>History</button>
             {Number(w.fee_amount) > 0 && w.fee_status === 'collected' && <><button className="btn btn-sm btn-outline" disabled={busy} onClick={() => adjust(w, 'reverse')}>Reverse</button><button className="btn btn-sm btn-ghost" disabled={busy} onClick={() => adjust(w, 'waive')}>Waive</button></>}
             {Number(w.fee_amount) > 0 && <button className="btn btn-sm btn-ghost" disabled={busy} onClick={() => adjust(w, 'review')}>Flag</button>}</td></tr>)}
-          {!rows.length && <tr><td colSpan={8} style={{ textAlign: 'center', padding: '1.5rem' }}>No withdrawals.</td></tr>}</tbody></table></div>
+          {!rows.length && <tr><td colSpan={8} style={{ textAlign: 'center', padding: '1.5rem' }}>{listLoading ? 'Loading…' : 'No withdrawals.'}</td></tr>}</tbody></table></div>
       <div className="fin-pager"><button className="btn btn-sm btn-ghost" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>Previous</button> Page {meta.page} of {meta.last_page} <button className="btn btn-sm btn-ghost" disabled={page >= meta.last_page} onClick={() => setPage(p => p + 1)}>Next</button></div>
       {events && <div className="inv-card" style={{ marginTop: '1rem' }}><div style={{ display: 'flex', justifyContent: 'space-between' }}><h4>Fee events for withdrawal #{events.id}</h4><button className="btn btn-sm btn-ghost" onClick={() => setEvents(null)}>Close</button></div>
         <ul style={{ fontSize: '0.85rem' }}>{events.list.map(e => <li key={e.id}>{e.at?.slice(0, 16).replace('T', ' ')} — {e.event} {money(e.amount)} ({e.reference}){e.related_event_id ? ` ↩ event ${e.related_event_id}` : ''} by {e.actor}{e.reason ? ` — ${e.reason}` : ''}</li>)}{!events.list.length && <li>No fee events.</li>}</ul></div>}
@@ -77,12 +100,18 @@ export default function FinancialWithdrawalFees() {
         <div className="form-group"><label className="form-label">Effective from (blank = now; cannot be in the past)</label><input className="form-control" type="datetime-local" value={form.effective_from} onChange={e => setForm(f => ({ ...f, effective_from: e.target.value }))} /></div>
         <label style={{ display: 'block' }}><input type="checkbox" checked={form.is_active} onChange={e => setForm(f => ({ ...f, is_active: e.target.checked }))} /> Active</label>
         <div className="form-group"><label className="form-label">Reason (required)</label><input className="form-control" required minLength={3} value={form.reason} onChange={e => setForm(f => ({ ...f, reason: e.target.value }))} /></div>
-        {isAdmin ? <><label style={{ display: 'block' }}><input type="checkbox" checked={form.policy_approved} onChange={e => setForm(f => ({ ...f, policy_approved: e.target.checked }))} /> Management-approved</label>
-          {form.policy_approved && <div className="form-group"><label className="form-label">Management approval reference</label><input className="form-control" required value={form.approval_reference} onChange={e => setForm(f => ({ ...f, approval_reference: e.target.value }))} /></div>}</> : <p style={{ fontSize: '0.8rem' }}>Only an Administrator can mark a fee policy as Management-approved.</p>}
-        <button className="btn btn-primary" disabled={busy}>Save new fee policy version</button>
+        <p style={{ fontSize: '0.8rem' }}>Saving always creates a DRAFT. Approval is a separate step by a different Administrator (separation of duties); the server enforces this.</p>
+        <button type="button" className="btn btn-outline" disabled={busy} onClick={runPreview}>Preview impact (saves nothing)</button>{' '}
+        <button className="btn btn-primary" disabled={busy}>Save as draft</button>
+        <PolicyPreviewPanel result={preview} onClose={() => setPreview(null)} />
+        <h4 style={{ marginTop: '1rem' }}>Drafts awaiting approval</h4>
+        {!drafts.length && <p style={{ fontSize: '0.8rem' }}>No drafts awaiting approval.</p>}
+        <ul style={{ fontSize: '0.8rem' }}>{drafts.map(d => <li key={d.id}>#{d.id} — {d.fee_type}{d.fixed_amount ? ` ${d.fixed_amount} USD` : ''}{d.percentage ? ` ${d.percentage}%` : ''}, drafted by {d.configured_by}: {d.reason}{' '}
+          {isAdmin ? <><button type="button" className="btn btn-sm btn-outline" disabled={busy} onClick={() => decide(d, 'approve')}>Approve</button><button type="button" className="btn btn-sm btn-ghost" disabled={busy} onClick={() => decide(d, 'reject')}>Reject</button></> : <em>(Administrator approval required)</em>}</li>)}</ul>
         <h4 style={{ marginTop: '1rem' }}>Policy history</h4>
         <ul style={{ fontSize: '0.8rem' }}>{(policy?.history || []).map(h => <li key={h.id}>#{h.id} {h.created_at?.slice(0, 16).replace('T', ' ')} — {h.fee_type}{h.fixed_amount ? ` ${h.fixed_amount} USD` : ''}{h.percentage ? ` ${h.percentage}%` : ''}, {h.is_active ? 'active' : 'inactive'}, {h.policy_approved ? `approved (${h.approval_reference})` : 'unapproved'}, effective {h.effective_from?.slice(0, 16).replace('T', ' ')} — {h.configured_by}: {h.reason}</li>)}</ul>
       </form>
+      <ConfirmDialog open={!!dlg} busy={busy} title={dlg?.title} message={dlg?.message} fields={dlg?.fields || []} confirmLabel={dlg?.confirmLabel} tone={dlg?.tone} onConfirm={runDlg} onCancel={() => !busy && setDlg(null)} />
     </div>
   );
 }

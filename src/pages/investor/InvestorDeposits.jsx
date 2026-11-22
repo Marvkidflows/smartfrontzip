@@ -1,5 +1,5 @@
 // LOCATION: src/pages/investor/InvestorDeposits.jsx
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   FiDollarSign, FiCheck, FiClock, FiX,
   FiSend, FiCopy, FiUpload, FiArrowRight, FiArrowLeft
@@ -7,6 +7,9 @@ import {
 import { investorService } from '../../services/api';
 import toast from 'react-hot-toast';
 import PlanTermsNotice from '../../components/PlanTermsNotice';
+import {
+  TELEGRAM_OUTCOME, makeIdempotencyKey, reserveTelegramWindow, closeReservedWindow, connectToTelegram, submitErrorMessage,
+} from '../../utils/depositTelegram';
 import './InvestorPages.css';
 
 // ── PLAN RECOMMENDATION LOGIC ─────────────────────────────────────────────────
@@ -169,113 +172,104 @@ function Stage1({ plans, onNext, initiating }) {
 
           <button className="btn btn-gold" style={{ width: '100%' }} onClick={handleContinue} disabled={initiating}>
             {initiating
-              ? <><span className="spinner" style={{ borderTopColor: 'white' }} /> Setting up deposit…</>
-              : <>Continue with this Plan <FiArrowRight size={14} /></>}
+              ? <><span className="spinner" style={{ borderTopColor: 'white' }} /> Submitting your request…</>
+              : <>Submit Deposit Request <FiArrowRight size={14} /></>}
           </button>
+          <p style={{ fontSize: '0.75rem', color: 'var(--gray-400)', margin: '0.6rem 0 0', textAlign: 'center' }}>
+            After you submit, we will connect you to your Financial Team Agent on Telegram. Nothing is paid or credited by submitting.
+          </p>
         </div>
       )}
     </div>
   );
 }
 
-// ── STAGE 2 — CONTACT AGENT ────────────────────────────────────────────────────
-// Now receives `reference` from the API and displays it prominently
-function Stage2({ plan, amount, reference, agent, onNext, onBack }) {
+// ── STAGE 2 — REQUEST SUBMITTED / CONNECTED TO AGENT ───────────────────────────
+// The deposit is already saved as PENDING when this renders, and Telegram has already been opened automatically (see
+// handleStage1Next). This page exists to confirm that, show the reference, and - ONLY if the browser blocked the
+// automatic open or no agent details exist - to give the fallback. There is no required "go to Telegram" button.
+function Stage2({ plan, amount, reference, agent, telegram, onNext, onBack }) {
   const copyRef = () => {
     navigator.clipboard.writeText(reference);
     toast.success('Reference copied!');
   };
+  const outcome = telegram?.outcome;
+  const link = telegram?.link;
+  const agentName = agent?.name || 'your Financial Team Agent';
+  const lbl = { fontSize: '0.72rem', color: 'var(--gray-400)', fontWeight: 600, textTransform: 'uppercase', marginBottom: '0.2rem' };
 
   return (
-    <div className="inv-card dep-form">
-      <h3 className="inv-card__title" style={{ marginBottom: '0.5rem' }}>Step 2 — Arrange Your Payment</h3>
-      <p style={{ fontSize: '0.82rem', color: 'var(--gray-400)', marginBottom: '1rem' }}>
-        You arrange the payment with the SSI Telegram representative. <strong>Telegram is only the conversation</strong> —
-        it does not process or approve payments.
-      </p>
+    <div className="inv-card dep-form" data-testid="deposit-submitted">
+      <div role="status" style={{ background: 'var(--success-light, #E8F8EE)', border: '1px solid var(--success, #1FA45B)', borderRadius: 'var(--radius-md)', padding: '1rem', marginBottom: '1rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 800, color: 'var(--navy)' }}>
+          <FiCheck size={18} /> Deposit request submitted — status: Pending
+        </div>
+        <div style={{ fontSize: '0.85rem', color: 'var(--gray-600)', marginTop: '0.35rem', lineHeight: 1.6 }}>
+          {outcome === TELEGRAM_OUTCOME.OPENED && <>You are being connected to <strong>{agentName}</strong> on Telegram. It should have opened in a new tab.</>}
+          {outcome === TELEGRAM_OUTCOME.BLOCKED && <>Your request is saved. To chat with <strong>{agentName}</strong>, open Telegram using the button below.</>}
+          {outcome === TELEGRAM_OUTCOME.UNAVAILABLE && <>Your request is saved.</>}
+        </div>
+      </div>
+
+      {outcome === TELEGRAM_OUTCOME.BLOCKED && (
+        <div className="inv-announcement" role="alert" style={{ marginBottom: '1rem' }}>
+          ⚠️ Your browser blocked Telegram from opening automatically.
+          <a href={link} target="_blank" rel="noopener noreferrer" className="btn btn-gold" data-testid="telegram-fallback"
+            style={{ width: '100%', justifyContent: 'center', marginTop: '0.75rem' }}>
+            <FiSend size={15} /> Open Telegram to chat with {agentName}
+          </a>
+        </div>
+      )}
+
+      {outcome === TELEGRAM_OUTCOME.UNAVAILABLE && (
+        <div className="inv-announcement" role="alert" style={{ marginBottom: '1rem' }} data-testid="telegram-unavailable">
+          ⚠️ We could not find Telegram contact details for your Financial Team Agent, so Telegram was not opened.
+          Your deposit request is safe. Please contact SSI support and quote your reference <strong>{reference}</strong>.
+          Do not send money to anyone until SSI staff give you payment instructions.
+        </div>
+      )}
+
+      {outcome === TELEGRAM_OUTCOME.OPENED && (
+        <p style={{ fontSize: '0.78rem', color: 'var(--gray-400)', margin: '0 0 1rem' }}>
+          Telegram did not open? <a href={link} target="_blank" rel="noopener noreferrer" data-testid="telegram-reopen">Open it again</a>.
+        </p>
+      )}
+
+      {/* Reference */}
+      <div style={{ background: 'var(--gray-50)', border: '2px solid var(--royal)', borderRadius: 'var(--radius-md)', padding: '1rem', marginBottom: '1.25rem' }}>
+        <div style={{ ...lbl, marginBottom: '0.35rem' }}>Your Deposit Reference</div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <code style={{ flex: 1, background: 'white', border: '1px solid var(--gray-200)', padding: '0.5rem 0.75rem', borderRadius: 'var(--radius-sm)', fontSize: '1rem', fontWeight: 800, color: 'var(--navy)', letterSpacing: '0.05em' }}>
+            {reference}
+          </code>
+          <button className="btn btn-ghost btn-sm" type="button" onClick={copyRef} aria-label="Copy reference"><FiCopy size={14} /></button>
+        </div>
+        <div style={{ fontSize: '0.75rem', color: 'var(--gray-400)', marginTop: '0.4rem' }}>
+          Quote this reference to your agent so staff can match your payment to this deposit.
+        </div>
+      </div>
+
+      {/* Summary */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1.25rem', padding: '1rem', background: 'var(--gray-50)', borderRadius: 'var(--radius-md)', border: '1px solid var(--gray-200)' }}>
+        <div><div style={lbl}>Plan</div><div style={{ fontWeight: 700, color: 'var(--navy)' }}>{plan.name}</div></div>
+        <div><div style={lbl}>Intended investment</div><div style={{ fontWeight: 700, color: 'var(--navy)' }}>${parseFloat(amount).toLocaleString()} <span style={{ fontWeight: 400, fontSize: '0.72rem', color: 'var(--gray-400)' }}>(US-dollar value)</span></div></div>
+        <div><div style={lbl}>ROI</div><div style={{ fontWeight: 700, color: 'var(--success)' }}>+{plan.profit_percentage ?? plan.profit_percent}%</div></div>
+        <div><div style={lbl}>Duration</div><div style={{ fontWeight: 700, color: 'var(--navy)' }}>{plan.duration_days} days</div></div>
+      </div>
+
       <ol style={{ fontSize: '0.82rem', color: 'var(--gray-600)', lineHeight: 1.7, margin: '0 0 1.25rem 1.1rem', padding: 0 }}>
-        <li>Message the representative on Telegram and quote your deposit reference.</li>
-        <li>Agree the payment method (bank transfer in an agreed currency, or another supported method) and follow the payment instructions the representative gives you.</li>
-        <li>Make the payment, then come back here and submit your proof of payment (Step 3).</li>
+        <li>Chat with your agent on Telegram and agree the payment method. <strong>Telegram is only the conversation</strong> — it does not process or approve payments.</li>
+        <li>Pay only using the instructions SSI staff give you; never send money through Telegram itself.</li>
+        <li>After paying, come back here and submit your proof of payment (Step 3).</li>
         <li>SSI staff verify what you actually paid. Your balance is credited <strong>only after staff approve</strong> the deposit.</li>
       </ol>
 
-      {/* Summary */}
-      <div style={{
-        display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem',
-        marginBottom: '1.25rem', padding: '1rem',
-        background: 'var(--gray-50)', borderRadius: 'var(--radius-md)',
-        border: '1px solid var(--gray-200)',
-      }}>
-        <div>
-          <div style={{ fontSize: '0.72rem', color: 'var(--gray-400)', fontWeight: 600, textTransform: 'uppercase', marginBottom: '0.2rem' }}>Plan</div>
-          <div style={{ fontWeight: 700, color: 'var(--navy)' }}>{plan.name}</div>
-        </div>
-        <div>
-          <div style={{ fontSize: '0.72rem', color: 'var(--gray-400)', fontWeight: 600, textTransform: 'uppercase', marginBottom: '0.2rem' }}>Intended investment</div>
-          <div style={{ fontWeight: 700, color: 'var(--navy)' }}>${parseFloat(amount).toLocaleString()} <span style={{ fontWeight: 400, fontSize: '0.72rem', color: 'var(--gray-400)' }}>(US-dollar value)</span></div>
-        </div>
-        <div>
-          <div style={{ fontSize: '0.72rem', color: 'var(--gray-400)', fontWeight: 600, textTransform: 'uppercase', marginBottom: '0.2rem' }}>ROI</div>
-          <div style={{ fontWeight: 700, color: 'var(--success)' }}>+{plan.profit_percentage ?? plan.profit_percent}%</div>
-        </div>
-        <div>
-          <div style={{ fontSize: '0.72rem', color: 'var(--gray-400)', fontWeight: 600, textTransform: 'uppercase', marginBottom: '0.2rem' }}>Duration</div>
-          <div style={{ fontWeight: 700, color: 'var(--navy)' }}>{plan.duration_days} days</div>
-        </div>
-      </div>
-
-      {/* ── Reference block — NEW ── */}
-      <div style={{
-        background: 'var(--gray-50)', border: '2px solid var(--royal)',
-        borderRadius: 'var(--radius-md)', padding: '1rem', marginBottom: '1.25rem',
-      }}>
-        <div style={{ fontSize: '0.72rem', color: 'var(--gray-400)', fontWeight: 600, textTransform: 'uppercase', marginBottom: '0.35rem' }}>
-          Your Deposit Reference
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          <code style={{
-            flex: 1, background: 'white', border: '1px solid var(--gray-200)',
-            padding: '0.5rem 0.75rem', borderRadius: 'var(--radius-sm)',
-            fontSize: '1rem', fontWeight: 800, color: 'var(--navy)', letterSpacing: '0.05em',
-          }}>
-            {reference}
-          </code>
-          <button className="btn btn-ghost btn-sm" type="button" onClick={copyRef}>
-            <FiCopy size={14} />
-          </button>
-        </div>
-        <div style={{ fontSize: '0.75rem', color: 'var(--gray-400)', marginTop: '0.4rem' }}>
-          Quote this reference when you message the representative so staff can match your payment to this deposit.
-        </div>
-      </div>
-
-      {/* Agent card */}
-      <div style={{
-        background: 'linear-gradient(135deg, #1A3A8F, #2552C4)',
-        borderRadius: 'var(--radius-md)', padding: '1.5rem',
-        color: 'white', marginBottom: '1.5rem',
-      }}>
-        <div style={{ fontSize: '0.75rem', opacity: 0.7, marginBottom: '0.35rem', textTransform: 'uppercase', letterSpacing: '0.08em' }}>SSI Telegram Representative</div>
-        <div style={{ fontSize: '1.2rem', fontWeight: 800, marginBottom: '0.2rem' }}>{agent.name}</div>
-        <div style={{ fontSize: '0.9rem', opacity: 0.85, marginBottom: '1rem' }}>@{agent.username}</div>
-        <p style={{ fontSize: '0.82rem', opacity: 0.8, marginBottom: '1.25rem', lineHeight: 1.6 }}>
-          Message {agent.name} on Telegram with your reference <strong>{reference}</strong> and ask for payment instructions.
-          Only pay using the instructions SSI staff give you; never send money through Telegram itself.
-          After you have paid, come back here and click <strong>"I've Made My Payment"</strong>.
-        </p>
-        <a href={agent.link} target="_blank" rel="noopener noreferrer"
-          className="btn btn-gold" style={{ width: '100%', justifyContent: 'center' }}>
-          <FiSend size={15} /> Message {agent.name} on Telegram
-        </a>
-      </div>
-
       <div className="inv-announcement" style={{ marginBottom: '1.25rem' }}>
-        ⚠️ Do <strong>not</strong> close this page after payment. Come back here to complete your deposit submission.
+        ⚠️ Keep this page open (Telegram opens in a separate tab). Come back here after payment to complete your deposit.
       </div>
 
       <div style={{ display: 'flex', gap: '0.75rem' }}>
-        <button className="btn btn-ghost" onClick={onBack}><FiArrowLeft size={14} /> Back</button>
+        <button className="btn btn-ghost" onClick={onBack}><FiArrowLeft size={14} /> Back to deposits</button>
         <button className="btn btn-primary" style={{ flex: 1 }} onClick={onNext}>
           I've Made My Payment <FiArrowRight size={14} />
         </button>
@@ -498,34 +492,49 @@ export default function InvestorDeposits() {
   const statusClass = (s) => s === 'approved' ? 'success' : s === 'pending' ? 'warning' : s === 'hold' ? 'info' : 'danger';
   const statusIcon  = (s) => s === 'approved' ? <FiCheck /> : s === 'pending' ? <FiClock /> : s === 'hold' ? <FiClock /> : <FiX />;
 
-  // ── Stage 1 → 2: call initiate, fire Telegram, save reference ──────────────
+  // ── Stage 1 → 2: save the deposit (PENDING), then open the investor's own Telegram agent ───────────────────
+  // submittingRef is a SYNCHRONOUS lock: state updates are async, so two quick clicks could both pass a `disabled` check.
+  // attemptRef keeps ONE idempotency key per (plan, amount) so a retry after a network error returns the same deposit.
+  const submittingRef = useRef(false);
+  const attemptRef    = useRef({ sig: '', key: '' });
+
   const handleStage1Next = async ({ plan, amount }) => {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setInitiating(true);
+
+    // Must happen NOW, inside the click gesture, or browsers will block the tab we want to open after the request returns.
+    const reserved = reserveTelegramWindow();
+
+    const sig = `${plan.id}:${amount}`;
+    if (attemptRef.current.sig !== sig) attemptRef.current = { sig, key: makeIdempotencyKey() };
+
     try {
       const res = await investorService.initiateDeposit({
         investment_plan_id: plan.id,
         amount,
+        idempotency_key: attemptRef.current.key,
       });
+      // Only reached once the server has saved the deposit. The attempt is finished: the next deposit gets a fresh key.
+      attemptRef.current = { sig: '', key: '' };
+      const agent = res.data.agent || null;
+      const telegram = connectToTelegram(agent, reserved);
       setStepData({
         plan,
         amount,
         deposit_id: res.data.deposit_id,
         reference:  res.data.reference,
-        agent:      res.data.agent,
+        agent,
+        telegram,
       });
       setStep(2);
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to initiate deposit. Please try again.');
+      closeReservedWindow(reserved);          // nothing was saved (or we cannot tell): do not leave a blank tab behind
+      toast.error(submitErrorMessage(err));
     } finally {
+      submittingRef.current = false;
       setInitiating(false);
     }
-  };
-
-  // Fallback agent info in case API didn't return one
-  const agentInfo = stepData.agent || {
-    name:     'Agent Frank',
-    username: 'AgentlanFrank',
-    link:     'https://t.me/Regionalrepresentative',
   };
 
   // ── Step renderers ──────────────────────────────────────────────────────────
@@ -548,9 +557,10 @@ export default function InvestorDeposits() {
         plan={stepData.plan}
         amount={stepData.amount}
         reference={stepData.reference}   // ← from API
-        agent={agentInfo}                // ← from API
+        agent={stepData.agent}           // ← from API (this investor's own agent, or null)
+        telegram={stepData.telegram}     // ← what actually happened when we tried to open Telegram
         onNext={() => setStep(3)}
-        onBack={() => setStep(1)}
+        onBack={() => { setStep(0); fetchAll(); }}   // the deposit is already saved; going back must never create another
       />
     </div>
   );

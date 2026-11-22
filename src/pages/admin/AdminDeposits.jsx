@@ -1,4 +1,5 @@
 // LOCATION: src/pages/admin/AdminDeposits.jsx
+import ConfirmDialog from '../../components/shared/ConfirmDialog';
 import { useState, useEffect } from 'react';
 import { NameWithRank } from '../../components/RankBadge';
 import { adminService } from '../../services/api';
@@ -65,6 +66,8 @@ export default function AdminDeposits({ service = adminService }) {
   const [payModal, setPayModal] = useState(null);
   const [screenshot, setScreenshot] = useState(null);
   const [filter, setFilter] = useState('all');
+  const [pending, setPending] = useState(null);   // {action, id} awaiting confirmation
+  const [working, setWorking] = useState(false);
 
   useEffect(() => {
     service.getDeposits()
@@ -76,7 +79,7 @@ export default function AdminDeposits({ service = adminService }) {
   const update = (id, changes) =>
     setDeposits(d => d.map(x => x.id === id ? { ...x, ...changes } : x));
 
-  const approve = async (id) => {
+  const doApprove = async (id) => {
     try {
       await service.approveDeposit(id);
       update(id, { status: 'approved' });
@@ -88,20 +91,36 @@ export default function AdminDeposits({ service = adminService }) {
     }
   };
 
-  const reject = async (id) => {
+  const doReject = async (id) => {
     try {
       await service.rejectDeposit(id);
       update(id, { status: 'rejected' });
       toast.success('Deposit rejected.');
-    } catch { toast.error('Failed'); }
+    } catch (err) { toast.error(err.response?.data?.message || 'Failed'); }
   };
 
-  const hold = async (id) => {
+  const doHold = async (id) => {
     try {
       await service.holdDeposit(id);
       update(id, { status: 'hold' });
       toast.success('Deposit placed on hold.');
-    } catch { toast.error('Failed'); }
+    } catch (err) { toast.error(err.response?.data?.message || 'Failed'); }
+  };
+
+  const MESSAGES = {
+    approve: ['Approve this %s?', 'This changes the investor\'s balance and is recorded in the audit trail. It cannot be undone from this screen.', 'Approve', 'primary'],
+    reject:  ['Reject this %s?', 'The investor will be notified that the request was rejected.', 'Reject', 'danger'],
+    hold:    ['Place this %s on hold?', 'No balance change is made while it is on hold.', 'Place on hold', 'primary'],
+  };
+  const ask = (action, id) => setPending({ action, id });
+  const confirmPending = async () => {
+    if (!pending || working) return;
+    setWorking(true);
+    try {
+      if (pending.action === 'approve') await doApprove(pending.id);
+      else if (pending.action === 'reject') await doReject(pending.id);
+      else await doHold(pending.id);
+    } finally { setWorking(false); setPending(null); }
   };
 
   const filtered = filter === 'all' ? deposits : deposits.filter(d => d.status === filter);
@@ -151,7 +170,7 @@ export default function AdminDeposits({ service = adminService }) {
         ) : filtered.length === 0 ? (
           <div className="adm-empty"><p>No {filter === 'all' ? '' : filter} deposits found.</p></div>
         ) : (
-          <div className="table-wrap">
+          <div className="table-wrap ssi-sticky-actions">
             <table>
               <thead>
                 <tr>
@@ -169,7 +188,7 @@ export default function AdminDeposits({ service = adminService }) {
                       {d.payment?.paid_currency && (
                         <div style={{ fontSize: '0.75rem', color: 'var(--gray-500)' }}
                           title={d.payment.verified ? 'Verified by SSI personnel' : 'Declared by the investor — not yet verified'}>
-                          Paid {Number(d.payment.paid_amount).toLocaleString()} {d.payment.paid_currency}
+                          Paid {d.payment.paid_amount != null && d.payment.paid_amount !== '' && Number.isFinite(Number(d.payment.paid_amount)) ? Number(d.payment.paid_amount).toLocaleString() : '—'} {d.payment.paid_currency}
                           {d.payment.paid_currency !== 'USD' && d.payment.fx_rate ? ` @ ${d.payment.fx_rate}` : ''}
                           {' · '}{d.payment.verified ? '✓ verified' : 'unverified'}
                         </div>
@@ -200,10 +219,10 @@ export default function AdminDeposits({ service = adminService }) {
                       {(d.status === 'pending' || d.status === 'hold') && (
                         <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
                           <button className="btn btn-ghost btn-sm" onClick={() => setPayModal(d)} title="Record the actual amount, currency and rate received">Payment…</button>
-                          <button className="btn btn-success btn-sm" onClick={() => approve(d.id)}>Approve</button>
-                          <button className="btn btn-danger btn-sm" onClick={() => reject(d.id)}>Reject</button>
+                          <button className="btn btn-success btn-sm" onClick={() => ask('approve', d.id)}>Approve</button>
+                          <button className="btn btn-danger btn-sm" onClick={() => ask('reject', d.id)}>Reject</button>
                           {d.status === 'pending' && (
-                            <button className="btn btn-ghost btn-sm" onClick={() => hold(d.id)}>Hold</button>
+                            <button className="btn btn-ghost btn-sm" onClick={() => ask('hold', d.id)}>Hold</button>
                           )}
                         </div>
                       )}
@@ -220,7 +239,7 @@ export default function AdminDeposits({ service = adminService }) {
 
         <RecordPaymentModal deposit={{ id: payModal.id, requested: payModal.amount, payment: payModal.payment }}
 
-          submit={(data) => service.recordDepositPayment(payModal.id, data)} onClose={() => setPayModal(null)}
+          submit={(data) => service.recordDepositPayment(payModal.id, data)} preview={service.previewDepositPayment ? (data) => service.previewDepositPayment(payModal.id, data) : undefined} onClose={() => setPayModal(null)}
 
           onSaved={(r) => { update(payModal.id, { amount: r.amount, payment: r.payment }); setPayModal(null); }} />
 
@@ -238,6 +257,8 @@ export default function AdminDeposits({ service = adminService }) {
       {screenshot && (
         <ScreenshotModal path={screenshot} onClose={() => setScreenshot(null)} />
       )}
+      <ConfirmDialog open={!!pending} busy={working} title={pending ? MESSAGES[pending.action][0].replace('%s', 'deposit') : ''} message={pending ? MESSAGES[pending.action][1] : ''}
+        confirmLabel={pending ? MESSAGES[pending.action][2] : ''} tone={pending ? MESSAGES[pending.action][3] : 'primary'} onConfirm={confirmPending} onCancel={() => !working && setPending(null)} />
     </div>
   );
 }

@@ -1,4 +1,5 @@
 // LOCATION: src/pages/admin/AdminInvestmentPlans.jsx
+import PolicyPreviewPanel from '../../components/shared/PolicyPreviewPanel';
 import { useState, useEffect } from 'react';
 import { FiPlus, FiEdit2, FiTrash2, FiStar } from 'react-icons/fi';
 import { adminService } from '../../services/api';
@@ -25,6 +26,14 @@ function PlanModal({ plan, sectors, onClose, onSaved }) {
     status: plan.status || 'active',
   } : emptyForm);
   const [saving, setSaving] = useState(false);
+  const [preview, setPreview] = useState(null);
+  const runPreview = async () => {
+    try {
+      const d = { plan_id: plan.id };
+      ['min_amount', 'max_amount', 'profit_percent', 'duration_days', 'status'].forEach(k => { if (form[k] !== '' && form[k] !== null && form[k] !== undefined) d[k] = form[k]; });
+      setPreview((await adminService.previewInvestmentPlan(d)).data);
+    } catch (e) { toast.error(e?.response?.data?.message || 'Could not build the preview'); }
+  };
 
   const handleSave = async () => {
     if (!form.name.trim() || !form.min_amount || !form.profit_percent || !form.duration_days) {
@@ -121,7 +130,9 @@ function PlanModal({ plan, sectors, onClose, onSaved }) {
           </div>
         </div>
 
+        {isEdit && <PolicyPreviewPanel result={preview} onClose={() => setPreview(null)} />}
         <div className="adm-modal-footer">
+          {isEdit && <button type="button" className="btn btn-outline" onClick={runPreview} disabled={saving}>Preview impact (saves nothing)</button>}
           <button className="btn btn-ghost" onClick={onClose} disabled={saving}>Cancel</button>
           <button className="btn btn-primary" onClick={handleSave} disabled={saving}>
             {saving ? <span className="spinner" /> : 'Save Plan'}

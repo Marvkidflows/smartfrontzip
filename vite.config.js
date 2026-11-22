@@ -9,6 +9,9 @@ export default defineConfig({
     css: false,
     setupFiles: './src/test/setup.js',
     include: ['src/**/*.test.{js,jsx}'],
+    // App.* tests render the real, code-split <App />: each first visit to a route downloads/transforms a lazy chunk, which can exceed the 5s default on slower machines.
+    testTimeout: 30000,
+    hookTimeout: 120000,
   },
   build: {
     rollupOptions: {

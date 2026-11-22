@@ -9,7 +9,9 @@ const fmt = (n) => (n === null || n === undefined || Number.isNaN(n) ? '—' : N
 // used (with its source and date) and the payer's transfer reference. Telegram is only the conversation; this is the
 // verified record. It does NOT approve the deposit — Approve / Hold / Reject stay exactly as they were.
 // `submit(data)` is supplied by the page (admin or financial endpoint) so the same screen works for both roles.
-export default function RecordPaymentModal({ deposit, submit, onClose, onSaved }) {
+export default function RecordPaymentModal({ deposit, submit, preview, onClose, onSaved }) {
+  const [pv, setPv] = useState(null);
+  const [pvBusy, setPvBusy] = useState(false);
   const existing = deposit.payment || {};
   const [paidAmount, setPaidAmount] = useState(existing.paid_amount ?? '');
   const [currency, setCurrency] = useState(existing.paid_currency || '');
@@ -43,6 +45,15 @@ export default function RecordPaymentModal({ deposit, submit, onClose, onSaved }
   }, [code, isUsd]);
 
   const err = (k) => errors[k]?.[0] && <div className="rk-error" role="alert">{errors[k][0]}</div>;
+
+  // READ-ONLY dry run: shows the USD value this entry would produce. Records nothing and never changes a rate or balance.
+  const runPreview = async () => {
+    setPvBusy(true); setPv(null);
+    try {
+      const r = await preview({ paid_amount: paidAmount, paid_currency: code, rate: isUsd ? undefined : rate, rate_date: isUsd ? undefined : rateDate, payment_date: payDate || undefined, approved_amount: approved || undefined });
+      setPv(r.data);
+    } catch (e) { toast.error(apiError(e)); } finally { setPvBusy(false); }
+  };
 
   const save = async () => {
     setBusy(true); setErrors({});
@@ -158,7 +169,16 @@ export default function RecordPaymentModal({ deposit, submit, onClose, onSaved }
         )}
         {err('deposit')}
 
+        {pv && (
+          <div className="ssi-notice" role="region" aria-label="Valuation preview" style={{ marginTop: '0.75rem' }}>
+            <strong>Preview — nothing has been saved.</strong>
+            {!pv.valid && <ul>{Object.values(pv.errors || {}).map((m, i) => <li key={i}>{m}</li>)}</ul>}
+            {pv.impact && <p>Would value this payment at <strong>${Number(pv.impact.approved_usd).toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong> (computed ${Number(pv.impact.computed_usd).toLocaleString(undefined, { minimumFractionDigits: 2 })}; {Number(pv.impact.change_vs_requested_usd) >= 0 ? '+' : ''}{pv.impact.change_vs_requested_usd} vs the requested amount; rounding mode {pv.impact.rounding_mode}).{pv.impact.would_need_amount_acknowledgement ? ` The approved amount differs by ${pv.impact.difference_from_computed_pct}% (tolerance ${pv.impact.tolerance_pct}%), so saving would need an acknowledgement.` : ''}</p>}
+            {(pv.warnings || []).length > 0 && <ul>{pv.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>}
+          </div>
+        )}
         <div className="adm-modal-footer">
+          {preview && <button type="button" className="rk-btn" onClick={runPreview} disabled={busy || pvBusy || !(Number(paidAmount) > 0) || code.length < 3}>{pvBusy ? 'Checking…' : 'Preview value (saves nothing)'}</button>}
           <button className="rk-btn" onClick={onClose} disabled={busy}>Cancel</button>
           <button className="rk-btn rk-btn--primary" onClick={save}
             disabled={busy || note.trim().length < 5 || !(Number(paidAmount) > 0) || code.length < 3 || (!isUsd && (!(Number(rate) > 0) || !payDate))}>{busy ? 'Saving…' : 'Save payment details'}</button>
