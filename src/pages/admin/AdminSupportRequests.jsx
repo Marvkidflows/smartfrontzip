@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import toast from 'react-hot-toast';
+import { Link } from 'react-router-dom';
 import { adminService } from '../../services/api';
+import UserAccountActions from '../../components/shared/UserAccountActions';
 import './AdminPages.css';
 
 // Staff inbox for PUBLIC contact-support requests (already stored by the existing public form). Admin only.
@@ -8,15 +10,16 @@ import './AdminPages.css';
 export default function AdminSupportRequests() {
   const [data, setData] = useState(null);
   const [failed, setFailed] = useState(false);
+  const [failMsg, setFailMsg] = useState('');
   const [f, setF] = useState({ q: '', status: '', read: '' });
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
-    setFailed(false);
+    setFailed(false); setFailMsg('');
     const p = { page, per_page: 25 }; Object.entries(f).forEach(([k, v]) => { if (v) p[k] = v; });
-    adminService.supportRequests(p).then(r => setData(r.data)).catch(() => { setFailed(true); toast.error('Could not load support requests'); });
+    adminService.supportRequests(p).then(r => setData(r.data)).catch((e) => { setFailed(true); setFailMsg(e?.response?.data?.message || ''); toast.error('Could not load support requests'); });
   }, [f, page]);
   useEffect(() => { load(); }, [load]);
 
@@ -29,7 +32,7 @@ export default function AdminSupportRequests() {
     finally { setBusy(false); }
   };
 
-  if (failed) return <div className="adm-page"><h1>Support requests</h1><p>Could not be loaded. <button className="btn btn-sm btn-outline" onClick={load}>Retry</button></p></div>;
+  if (failed) return <div className="adm-page"><h1>Support requests</h1><p>{failMsg || 'Could not be loaded.'} <button className="btn btn-sm btn-outline" onClick={load}>Retry</button></p></div>;
   if (!data) return <div className="adm-page"><h1>Support requests</h1><p>Loading…</p></div>;
 
   return (
@@ -56,6 +59,16 @@ export default function AdminSupportRequests() {
         <h2 style={{ fontSize: '1.1rem' }}>Request #{open.id} — {open.investor} (#{open.investor_id})</h2>
         <p style={{ fontSize: '0.85rem' }}>{open.email} · account {open.account_status} · {open.received_at ? new Date(open.received_at).toLocaleString() : ''}</p>
         <p style={{ whiteSpace: 'pre-wrap', margin: '0.75rem 0' }}>{open.body}</p>
+        {open.account_status && open.account_status !== 'active' && <div className="ssi-notice ssi-notice--warn" role="note">
+          <strong>Account status: {open.account_status}.</strong> {open.account_status === 'deactivated'
+            ? 'A deactivated investor cannot sign in, so a reply in Messages will not reach them until the account is activated (or you contact them by e-mail).'
+            : 'The investor can still read replies in Messages.'}
+        </div>}
+        <div className="ssi-actions" style={{ marginBottom: '0.75rem' }}>
+          <Link className="btn btn-sm btn-outline" to={`/admin/users/${open.investor_id}`}>Open investor</Link>
+          <Link className="btn btn-sm btn-outline" to="/admin/messages">Reply in Messages</Link>
+        </div>
+        <UserAccountActions user={{ id: open.investor_id, status: open.account_status }} compact onStatusChange={() => view(open.id)} />
         <div className="ssi-actions">
           <button className="btn btn-sm btn-outline" disabled={busy} onClick={() => change({ read: !open.read })}>Mark as {open.read ? 'unread' : 'read'}</button>
           <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => change({ status: open.status === 'open' ? 'closed' : 'open', read: true })}>{open.status === 'open' ? 'Close request' : 'Re-open request'}</button>

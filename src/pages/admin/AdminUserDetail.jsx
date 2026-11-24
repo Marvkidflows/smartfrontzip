@@ -5,6 +5,7 @@ import { useParams, Link } from 'react-router-dom';
 import { FiArrowLeft, FiUserCheck, FiUserX, FiPlus, FiMinus, FiLock, FiUnlock, FiRotateCcw, FiClock } from 'react-icons/fi';
 import { adminService } from '../../services/api';
 import toast from 'react-hot-toast';
+import UserAccountActions from '../../components/shared/UserAccountActions';
 import { notifyAdjustmentResult, adjustmentErrorMessage } from '../../utils/approvalResponse';
 import './AdminPages.css';
 
@@ -154,8 +155,7 @@ export default function AdminUserDetail() {
             {isFrozen ? 'Frozen' : (user.status || 'active')}
           </span>
           <div style={{ marginTop:'1.5rem', display:'flex', flexDirection:'column', gap:'0.5rem' }}>
-            <button className="btn btn-success btn-sm" onClick={async()=>{try{await adminService.activateUser(id);setData(d=>({...d,user:{...d.user,status:'active'}}));toast.success('Activated');}catch{toast.error('Failed');}}}><FiUserCheck/> Activate</button>
-            <button className="btn btn-danger btn-sm"  onClick={async()=>{try{await adminService.suspendUser(id);setData(d=>({...d,user:{...d.user,status:'suspended'}}));toast.success('Suspended');}catch{toast.error('Failed');}}}><FiUserX/>  Suspend</button>
+            <UserAccountActions user={user} showDeactivate onStatusChange={(st) => setData(d => ({ ...d, user: { ...d.user, status: st } }))} />
           </div>
         </div>
 

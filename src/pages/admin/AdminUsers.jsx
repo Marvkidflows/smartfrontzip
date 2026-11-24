@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { NameWithRank } from '../../components/RankBadge';
 import { Link } from 'react-router-dom';
-import { FiUsers, FiSearch, FiEye, FiUserCheck, FiUserX } from 'react-icons/fi';
+import { FiUsers, FiSearch, FiEye } from 'react-icons/fi';
+import UserAccountActions, { statusOf } from '../../components/shared/UserAccountActions';
 import { adminService } from '../../services/api';
 import toast from 'react-hot-toast';
 import './AdminPages.css';
@@ -18,21 +19,7 @@ export default function AdminUsers() {
       .finally(() => setLoading(false));
   }, []);
 
-  const handleSuspend = async (id) => {
-    try {
-      await adminService.suspendUser(id);
-      setUsers(u => u.map(x => x.id === id ? { ...x, status: 'suspended' } : x));
-      toast.success('Investor suspended');
-    } catch { toast.error('Action failed'); }
-  };
-
-  const handleActivate = async (id) => {
-    try {
-      await adminService.activateUser(id);
-      setUsers(u => u.map(x => x.id === id ? { ...x, status: 'active' } : x));
-      toast.success('Investor activated');
-    } catch { toast.error('Action failed'); }
-  };
+  const setStatus = (id, status) => setUsers(u => u.map(x => x.id === id ? { ...x, status } : x));
 
   const filtered = users.filter(u =>
     u.name?.toLowerCase().includes(search.toLowerCase()) ||
@@ -84,7 +71,7 @@ export default function AdminUsers() {
                     <td style={{ fontSize:'0.85rem' }}>{u.email}</td>
                     <td><strong>${parseFloat(u.balance || 0).toLocaleString()}</strong></td>
                     <td>
-                      <span className={`badge badge-${u.status==='active'?'success':u.status==='suspended'?'danger':'warning'}`}>
+                      <span className={`badge badge-${statusOf(u)==='active'?'success':(statusOf(u)==='suspended'||statusOf(u)==='deactivated')?'danger':'warning'}`}>
                         {u.status || 'active'}
                       </span>
                     </td>
@@ -94,15 +81,7 @@ export default function AdminUsers() {
                     <td>
                       <div style={{ display:'flex', gap:'0.4rem' }}>
                         <Link to={`/admin/users/${u.id}`} className="btn btn-ghost btn-sm"><FiEye size={13}/> View</Link>
-                        {u.status !== 'suspended' ? (
-                          <button className="btn btn-danger btn-sm" onClick={() => handleSuspend(u.id)}>
-                            <FiUserX size={13}/> Suspend
-                          </button>
-                        ) : (
-                          <button className="btn btn-success btn-sm" onClick={() => handleActivate(u.id)}>
-                            <FiUserCheck size={13}/> Activate
-                          </button>
-                        )}
+                        <UserAccountActions user={u} compact onStatusChange={(st) => setStatus(u.id, st)} />
                       </div>
                     </td>
                   </tr>

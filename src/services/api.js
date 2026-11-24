@@ -183,6 +183,7 @@ export const adminService = {
   updateUser:    (id, data) => api.put(`/admin/users/${id}`, data),
   suspendUser:   (id)       => api.post(`/admin/users/${id}/suspend`),
   activateUser:  (id)       => api.post(`/admin/users/${id}/activate`),
+  deactivateUser:(id)       => api.post(`/admin/users/${id}/deactivate`),
   adjustBalance: (id, data) => api.post(`/admin/users/${id}/balance`, data),
 
   // User verification

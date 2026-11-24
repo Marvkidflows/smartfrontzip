@@ -49,7 +49,7 @@ function ScreenshotModal({ path, onClose }) {
   return (
     <div className="adm-modal-overlay" onClick={onClose}>
       <div style={{ maxWidth: 600, width: '100%' }} onClick={e => e.stopPropagation()}>
-        <img src={`${API_BASE}/storage/${path}`} alt="Payment proof"
+        <img src={/^https?:\/\//i.test(path) ? path : `${API_BASE}/storage/${path}`} alt="Payment proof"
           style={{ width: '100%', borderRadius: 'var(--radius-xl)', boxShadow: 'var(--shadow-xl)' }} />
         <button className="btn btn-ghost" style={{ marginTop: '1rem', width: '100%', color: 'white', borderColor: 'rgba(255,255,255,0.3)' }} onClick={onClose}>
           Close
