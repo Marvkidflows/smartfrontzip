@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import { FiBell, FiCheck, FiTrash2 } from 'react-icons/fi';
+import { Link } from 'react-router-dom';
 import { investorService } from '../../services/api';
+import { safeInternalLink } from '../../utils/messaging';
 import api from '../../services/api';
 import toast from 'react-hot-toast';
 import './InvestorPages.css';
@@ -172,6 +174,9 @@ export default function InvestorNotifications() {
                     <div className="notif-item-page__msg">
                       {n.message ?? n.data?.message ?? ''}
                     </div>
+                    {safeInternalLink(n.data?.link, '/investor/') && (
+                      <div><Link to={safeInternalLink(n.data.link, '/investor/')} style={{ fontSize: '0.78rem' }}>Open conversation →</Link></div>
+                    )}
                     <div className="notif-item-page__time">
                       {n.time_ago ?? n.created_at}
                     </div>

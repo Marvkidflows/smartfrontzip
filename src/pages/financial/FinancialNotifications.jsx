@@ -9,13 +9,14 @@
 // backend, read through the same generic NotificationController every
 // other role already uses.
 import { useState, useEffect } from 'react';
-import { FiBell, FiTrash2, FiDollarSign, FiArrowUpCircle } from 'react-icons/fi';
+import { FiBell, FiTrash2, FiDollarSign, FiArrowUpCircle, FiMessageSquare } from 'react-icons/fi';
+import { safeInternalLink } from '../../utils/messaging';
 import { financialService } from '../../services/api';
 import toast from 'react-hot-toast';
 import { Link } from 'react-router-dom';
 import '../admin/AdminPages.css';
 
-const TYPE_ICON = { deposit: FiDollarSign, withdrawal: FiArrowUpCircle };
+const TYPE_ICON = { deposit: FiDollarSign, withdrawal: FiArrowUpCircle, investor_message: FiMessageSquare };
 
 export default function FinancialNotifications() {
   const [notifications, setNotifications] = useState([]);
@@ -75,6 +76,9 @@ export default function FinancialNotifications() {
                         {isUnread && <span className="fx-pending-badge">New</span>}
                       </div>
                       <small style={{ color: 'var(--gray-400)' }}>{n.message}</small>
+                      {n.data?.type === 'investor_message' && safeInternalLink(n.data?.link, '/financial/') && (
+                        <div><Link to={safeInternalLink(n.data.link, '/financial/')} style={{ fontSize: '0.78rem' }} onClick={e => e.stopPropagation()}>Open conversation →</Link></div>
+                      )}
                       {n.data?.type === 'marvflow_message' && n.data?.link && (
                         <div><Link to={`${n.data.link}${n.data.thread_id ? `?thread=${n.data.thread_id}` : ''}`} style={{ fontSize: '0.78rem' }}>Open conversation →</Link></div>
                       )}

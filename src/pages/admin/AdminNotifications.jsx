@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { safeInternalLink } from '../../utils/messaging';
 import toast from 'react-hot-toast';
 import { adminNotificationService } from '../../services/rankService';
 import { apiError } from '../../services/rankService';
@@ -46,6 +47,11 @@ export default function AdminNotifications() {
               <span className="rk-muted">{fmtDate(d.occurred_at) !== '—' ? fmtDate(d.occurred_at) : n.created_at}</span>
             </div>
             <div>{n.message}</div>
+            {/* An admin who is the investor's assigned agent is taken to the SAME Financial Team conversation (admins are allowed on
+                /financial/*), so a reply carries the Financial Team identity - not the Support inbox, which has no such deep link. */}
+            {d.type === 'investor_message' && safeInternalLink(d.link, '/financial/') && (
+              <div><Link to={safeInternalLink(d.link, '/financial/')} style={{ fontSize: '0.78rem' }} onClick={e => e.stopPropagation()}>Open conversation →</Link></div>
+            )}
             {d.type === 'marvflow_message' && d.link && (
               <div><Link to={`${d.link}${d.thread_id ? `?thread=${d.thread_id}` : ''}`} style={{ fontSize: '0.78rem' }}>Open conversation →</Link></div>
             )}

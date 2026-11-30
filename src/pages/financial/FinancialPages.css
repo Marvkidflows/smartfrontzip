@@ -100,3 +100,12 @@
   .fin-modal-wide { padding: 1.25rem !important; }
   .fin-tx-table th:nth-child(5), .fin-tx-table td:nth-child(5) { display: none; } /* method column on phones */
 }
+
+/* ── Dashboard messaging: filters, tags, status (additive) ── */
+.fin-mail__filters { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.75rem; }
+.fin-chip { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.3rem 0.65rem; border: 1px solid var(--gray-200); background: white; border-radius: var(--radius-pill); font-family: inherit; font-size: 0.75rem; font-weight: 600; color: var(--gray-600); cursor: pointer; }
+.fin-chip.active { background: var(--royal); border-color: var(--royal); color: #fff; }
+.fin-mail__tags { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0.25rem 0; }
+.fin-tag { font-size: 0.65rem; font-weight: 700; padding: 0.1rem 0.45rem; border-radius: var(--radius-pill); background: var(--gray-100); color: var(--gray-600); }
+.fin-tag--deposit { background: var(--royal); color: #fff; }
+.fin-tag--wait { background: rgba(212,175,55,0.2); color: var(--navy); }

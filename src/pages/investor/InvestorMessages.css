@@ -273,3 +273,27 @@
   letter-spacing: 0.04em; background: var(--gold); color: var(--navy);
   padding: 0.1rem 0.4rem; border-radius: var(--radius-pill); vertical-align: middle;
 }
+
+/* ── Dashboard messaging upgrade (additive) ─────────────────────────────── */
+.inv-msg-thread-header { flex-wrap: wrap; }
+.inv-msg-status {
+  margin-left: auto; font-size: 0.68rem; font-weight: 700; padding: 0.15rem 0.55rem;
+  border-radius: var(--radius-pill); background: var(--gray-100); color: var(--gray-600); white-space: nowrap;
+}
+.inv-msg-status--awaiting_reply { background: rgba(212,175,55,0.18); color: var(--navy); }
+.inv-msg-status--answered { background: var(--success-bg); color: var(--success); }
+.inv-deposit-tag {
+  margin-left: 0.5rem; font-size: 0.62rem; font-weight: 800; letter-spacing: 0.03em;
+  background: var(--royal); color: #fff; padding: 0.1rem 0.45rem; border-radius: var(--radius-pill); vertical-align: middle;
+  word-break: break-all;
+}
+.bubble-new { box-shadow: 0 0 0 2px var(--gold); }
+.inv-msg-replying { font-size: 0.72rem; color: var(--gray-500); padding: 0 0.25rem 0.35rem; }
+.inv-msg-hint { font-size: 0.78rem; color: var(--gray-500); margin: 0 0 0.75rem; }
+@media (max-width: 480px) {
+  .inv-msg-status { margin-left: 0; }
+  .inv-msg-thread-header { gap: 0.5rem; }
+}
+.fin-chat { margin-bottom: 0.5rem; }
+.fin-chat__body { max-height: 320px; min-height: 140px; }
+.fin-chat__foot { font-size: 0.75rem; color: var(--gray-500); padding: 0.5rem 0.9rem 0.75rem; }

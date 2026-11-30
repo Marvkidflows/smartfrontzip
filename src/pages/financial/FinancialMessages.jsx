@@ -5,8 +5,8 @@
 // brief's "official communication to multiple recipients" and "News Centre
 // notice" requirements — all three surfaces hit the SAME extended
 // `messages`/`announcements` tables, not a parallel system.
-import { useState, useEffect, useCallback } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { FiSend, FiMail, FiUsers, FiFileText, FiSearch, FiInbox, FiLifeBuoy } from 'react-icons/fi';
 import { financialService } from '../../services/api';
 // The existing admin Email Center, reused as-is (see the `service` prop) —
@@ -21,12 +21,18 @@ import '../admin/AdminPages.css';
 import { NameWithRank } from '../../components/RankBadge';
 import './FinancialPages.css';
 import { maskEmail } from '../../utils/maskEmail';
+import { makeClientToken, conversationStatusLabel, sendErrorMessage, upsertMessage } from '../../utils/messaging';
 
 const IDENTITY = 'Smart System Investment — Financial Team';
+
+const FILTERS = [['all', 'All'], ['unread', 'Unread'], ['unanswered', 'Awaiting reply'], ['deposit', 'Deposit'], ['mine', 'My investors']];
+const POLL_MS = 20000;   // quiet refresh while the inbox is open and visible, so new investor messages appear without a reload
 
 function Inbox({ openInvestorId }) {
   const [conversations, setConversations] = useState([]);
   const [q, setQ] = useState('');
+  const [filter, setFilter] = useState('all');
+  const [totals, setTotals] = useState({ unread: 0, unanswered: 0 });
   const [active, setActive] = useState(null); // investor id
   const [thread, setThread] = useState(null);
   const [body, setBody] = useState('');          // formatted message (HTML)
@@ -35,37 +41,60 @@ function Inbox({ openInvestorId }) {
   const [sending, setSending] = useState(false);
   const [alsoEmail, setAlsoEmail] = useState(false);
   const [loading, setLoading] = useState(true);
+  const tokenRef = useRef(makeClientToken());    // one key per reply attempt: a double click / retry cannot send twice
+  const threadRef = useRef(null);
+  const activeRef = useRef(null);
+  activeRef.current = active;
 
-  const loadList = useCallback(() => {
-    setLoading(true);
-    financialService.getMessages({ q: q || undefined }).then(res => setConversations(res.data.conversations || []))
-      .catch(() => toast.error('Failed to load mailbox')).finally(() => setLoading(false));
-  }, [q]);
+  const loadList = useCallback((silent = false) => {
+    if (!silent) setLoading(true);
+    financialService.getMessages({ q: q || undefined, filter: filter === 'all' ? undefined : filter })
+      .then(res => {
+        setConversations(res.data.conversations || []);
+        setTotals({ unread: res.data.total_unread || 0, unanswered: res.data.total_unanswered || 0 });
+      })
+      .catch(() => { if (!silent) toast.error('Failed to load mailbox'); }).finally(() => setLoading(false));
+  }, [q, filter]);
   useEffect(() => { loadList(); }, [loadList]);
 
-  const openThread = useCallback((investorId) => {
+  const openThread = useCallback((investorId, silent = false) => {
     setActive(investorId);
     financialService.showThread(investorId).then(res => {
       setThread(res.data);
       setConversations(cs => cs.map(c => c.investor.id === investorId ? { ...c, unread_count: 0 } : c));
-    }).catch(() => toast.error('Failed to open conversation'));
+      if (!silent && typeof window !== 'undefined' && window.innerWidth < 900) threadRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }).catch(() => { if (!silent) toast.error('Failed to open conversation'); });
   }, []);
 
-  // Deep link from an investor's profile: open that investor's thread directly.
+  // Deep link (investor profile "Message" button, or a notification: ?investor=<id>): open that investor's thread directly.
   useEffect(() => { if (openInvestorId) openThread(openInvestorId); }, [openInvestorId, openThread]);
 
+  // Quiet live refresh of the list and of the open conversation (only while the tab is visible).
+  useEffect(() => {
+    const run = () => {
+      if (document.visibilityState === 'hidden') return;
+      loadList(true);
+      if (activeRef.current) openThread(activeRef.current, true);
+    };
+    const t = setInterval(run, POLL_MS);
+    document.addEventListener('visibilitychange', run);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', run); };
+  }, [loadList, openThread]);
+
   const send = async () => {
-    if (!bodyText.trim()) return;
+    if (!bodyText.trim() || sending) return;
     setSending(true);
     try {
-      const res = await financialService.sendMessage(active, { subject: subject || undefined, body_html: body, also_email: alsoEmail || undefined });
-      setThread(t => ({ ...t, thread: [...t.thread, res.data.data] }));
+      const res = await financialService.sendMessage(active, { subject: subject || undefined, body_html: body, also_email: alsoEmail || undefined, client_token: tokenRef.current });
+      setThread(t => ({ ...t, status: 'answered', thread: upsertMessage(t.thread, res.data.data) }));
+      setConversations(cs => cs.map(c => c.investor.id === active ? { ...c, status: 'answered' } : c));
+      tokenRef.current = makeClientToken();      // confirmed: the next reply is a new message
       setSubject(''); setBody(''); setBodyText('');
       // The in-app message is always saved; report the email copy separately.
       const em = res.data.email;
       if (em?.status === 'sent') toast.success('Message sent and a copy was emailed to the investor.');
       else if (em?.status === 'failed') toast.error(`Message sent in-app, but the email copy failed: ${em.error || 'unknown error'}`, { duration: 7000 });
-    } catch (err) { toast.error(err.response?.data?.message || 'Failed to send'); }
+    } catch (err) { toast.error(sendErrorMessage(err)); }   // token kept: pressing Send again cannot duplicate
     finally { setSending(false); }
   };
 
@@ -75,14 +104,28 @@ function Inbox({ openInvestorId }) {
         <div className="adm-search" style={{ marginBottom: '0.75rem' }}>
           <FiSearch /><input placeholder="Search investor or subject…" value={q} onChange={e => setQ(e.target.value)} />
         </div>
+        <div className="fin-mail__filters" role="tablist" aria-label="Conversation filter">
+          {FILTERS.map(([key, label]) => (
+            <button key={key} type="button" role="tab" aria-selected={filter === key} className={`fin-chip ${filter === key ? 'active' : ''}`} onClick={() => setFilter(key)}>
+              {label}
+              {key === 'unread' && totals.unread > 0 && <span className="fin-unread-dot">{totals.unread}</span>}
+              {key === 'unanswered' && totals.unanswered > 0 && <span className="fin-unread-dot">{totals.unanswered}</span>}
+            </button>
+          ))}
+        </div>
         <div className="fin-mail__list">
           {loading ? <div style={{ color: 'var(--gray-400)', padding: '1rem' }}>Loading…</div>
-            : conversations.length === 0 ? <div className="adm-empty"><p>No correspondence yet.</p></div>
+            : conversations.length === 0 ? <div className="adm-empty"><p>{filter === 'all' ? 'No correspondence yet.' : 'No conversations match this filter.'}</p></div>
             : conversations.map(c => (
               <button key={c.investor.id} className={`fin-mail__item ${active === c.investor.id ? 'active' : ''}`} onClick={() => openThread(c.investor.id)}>
                 <div className="top">
                   <span className="name"><NameWithRank name={c.investor.name} rank={c.investor.rank} /></span>
-                  {c.unread_count > 0 && <span className="fin-unread-dot">{c.unread_count}</span>}
+                  {c.unread_count > 0 && <span className="fin-unread-dot" aria-label={`${c.unread_count} unread`}>{c.unread_count}</span>}
+                </div>
+                <div className="fin-mail__tags">
+                  {c.has_deposit_enquiry && <span className="fin-tag fin-tag--deposit">Deposit</span>}
+                  {c.status === 'awaiting_reply' && <span className="fin-tag fin-tag--wait">Awaiting reply</span>}
+                  {c.assigned_agent?.name && <span className="fin-tag">Agent: {c.assigned_agent.name}</span>}
                 </div>
                 <div className="prev">{c.last_message.subject ? `${c.last_message.subject}: ` : ''}{c.last_message.preview}</div>
                 <div className="time">{new Date(c.last_message.created_at).toLocaleString()}</div>
@@ -91,18 +134,23 @@ function Inbox({ openInvestorId }) {
         </div>
       </div>
 
-      <div className="adm-card" style={{ minHeight: 420 }}>
+      <div className="adm-card" style={{ minHeight: 420 }} ref={threadRef}>
         {!thread ? (
           <div className="adm-empty"><p>Select a conversation to view correspondence.</p></div>
         ) : (
           <>
             <h3 className="adm-card__title"><NameWithRank name={thread.investor.name} rank={thread.investor.rank} size="md" /> <span style={{ fontWeight: 400, color: 'var(--gray-400)', fontSize: '0.8rem' }}>{maskEmail(thread.investor.email)}</span></h3>
+            <div className="fin-mail__tags" style={{ marginBottom: '0.75rem' }}>
+              {conversationStatusLabel(thread.status) && <span className={`fin-tag ${thread.status === 'awaiting_reply' ? 'fin-tag--wait' : ''}`}>{conversationStatusLabel(thread.status)}</span>}
+              {thread.assigned_agent?.name && <span className="fin-tag">Assigned agent: {thread.assigned_agent.name}</span>}
+            </div>
             <div className="fin-thread">
               {thread.thread.map(m => (
                 <div key={m.id} className={`fin-msg fin-msg--${m.from}`}>
                   <div className="fin-msg__head">
                     <span>{m.from === 'investor' ? <NameWithRank name={thread.investor.name} rank={thread.investor.rank} /> : m.sender}</span>
                     {m.kind === 'notice' && <span className="fin-unread-dot" style={{ background: 'var(--gold)' }}>Notice</span>}
+                    {m.topic === 'deposit' && <span className="fin-tag fin-tag--deposit">Deposit{m.deposit?.reference ? ` · ${m.deposit.reference}` : ''}{m.deposit?.status ? ` · ${m.deposit.status}` : ''}</span>}
                   </div>
                   {m.subject && <div className="fin-msg__subject">{m.subject}</div>}
                   <RichText className="fin-msg__body" html={m.body_html} text={m.body} />
@@ -307,7 +355,10 @@ export default function FinancialMessages() {
   // consumed by the Email Center's compose tab).
   const initialTab = location.state?.prefillInvestor ? 'email' : (location.state?.tab || 'inbox');
   const [tab, setTab] = useState(initialTab);
-  const openInvestorId = location.state?.openInvestor || null;
+  // `?investor=<id>` is what a new-message notification links to; location.state is the in-app deep link from an investor profile.
+  const [search] = useSearchParams();
+  const fromQuery = parseInt(search.get('investor') || '', 10);
+  const openInvestorId = location.state?.openInvestor || (Number.isInteger(fromQuery) && fromQuery > 0 ? fromQuery : null);
   return (
     <div className="adm-page">
       <div className="adm-page-header">

@@ -52,23 +52,32 @@ export default function InvestorLayout() {
     };
   }, [refreshRank]);
 
-  // ── Fetch counts on mount ─────────────────────────────────────────────────
+  // ── Fetch counts on mount, then refresh quietly (only while the tab is visible) so a Financial Team reply shows up
+  //    in the badges and bell without a manual reload. Failures leave the badges as they were.
   useEffect(() => {
-    // Unread notifications
-    api.get('/investor-investment/notifications')
-      .then(res => setNotifications(res.data?.notifications || []))
-      .catch(() => {});
+    const loadCounts = () => {
+      // Unread notifications
+      api.get('/investor-investment/notifications')
+        .then(res => setNotifications(res.data?.notifications || []))
+        .catch(() => {});
 
-    // Announcements for bell dropdown
+      // Unread messages from our team
+      // Read-only count: the thread endpoint marks messages read as a side effect.
+      api.get('/investor-investment/messages/unread-count')
+        .then(res => setMsgUnread(res.data?.unread_count || 0))
+        .catch(() => {});
+    };
+    loadCounts();
+
+    // Announcements for bell dropdown (static enough to load once)
     api.get('/investor-investment/announcements')
       .then(res => setAnnouncements(res.data?.announcements || []))
       .catch(() => {});
 
-    // Unread messages from admin
-    // Read-only count: the thread endpoint marks messages read as a side effect.
-    api.get('/investor-investment/messages/unread-count')
-      .then(res => setMsgUnread(res.data?.unread_count || 0))
-      .catch(() => {});
+    const run = () => { if (document.visibilityState !== 'hidden') loadCounts(); };
+    const timer = setInterval(run, 30000);
+    document.addEventListener('visibilitychange', run);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', run); };
   }, []);
 
   const unreadNotifs  = notifications.filter(n => !n.read_at).length;
@@ -249,7 +258,7 @@ export default function InvestorLayout() {
                             💬
                           </div>
                           <div className="inv-bell-drop__item-body">
-                            <div className="inv-bell-drop__item-title">New message from Support</div>
+                            <div className="inv-bell-drop__item-title">New message from our team</div>
                             <div className="inv-bell-drop__item-msg">
                               You have {msgUnread} unread {msgUnread === 1 ? 'message' : 'messages'} from our team
                             </div>
